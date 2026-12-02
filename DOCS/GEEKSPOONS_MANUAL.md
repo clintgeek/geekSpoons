@@ -157,14 +157,15 @@ Without this, the Messages provider will show "enable JS in Chrome" instead of u
 
 ### Microphone Control
 
-- **Mic Mute Toggle**: Tap the mic button. Mutes system input devices and toggles the active meeting app's in-call mute (Google Meet, Teams, Zoom, Slack, Webex). The button turns red and shows "MIC MUTED". A HUD overlay appears on your Mac screen confirming the state.
-- **Push to Talk**: Press and hold the "PUSH TO TALK" button. While held, your mic is unmuted both at the system level and in the active meeting app (Google Meet, Teams). Release to re-mute. Works on touch (tap and hold) and mouse.
-- **How it works**: Uses CoreAudio hardware muting plus input volume as a soft mute backup. For Google Meet, interacts directly with the Meet call tab via Chrome JXA without needing focus.
+- **Mic Mute Toggle**: Tap the mic button. Mutes system input devices, and sets the matching state in a Google Meet call tab if one is open. The button turns red and shows "MIC MUTED". A HUD overlay appears on your Mac screen confirming the state.
+- **Push to Talk**: Press and hold the "PUSH TO TALK" button, or hold **Hyper+T** on the keyboard. While held, your mic is live; release to re-mute. The dashboard button holds the mic open on a 2.5-second lease that it renews while pressed, so a dropped connection or a sleeping tablet re-mutes by itself (see `ptt.lua`).
+- **The system mute is the source of truth.** Native meeting apps (Teams, Zoom, Slack, Webex) are deliberately *not* sent mute keystrokes: their shortcut is a blind toggle, and one missed press left the app inverted from the dashboard. Leave yourself unmuted in the app and mute from here. The trade-off is that the app shows you as unmuted, and if the app itself mutes you (e.g. joining a large meeting) you must unmute there once. `SEND_NATIVE_MUTE_KEYS` in `meeting.lua` restores the old behaviour.
+- **How it works**: Uses CoreAudio hardware muting plus input volume as a soft mute backup. For Google Meet, interacts directly with the Meet call tab via Chrome JXA (asynchronously, queued) without needing focus.
 
 ### Camera Toggle
 
 - Tap the camera button to toggle your camera in the active meeting app.
-- Auto-detects which meeting app is running:
+- Picks the target in this order: the frontmost native meeting app; a Google Meet call tab; an app whose window title shows a call (Zoom, Slack huddle); then Webex, then Teams. Teams is last because it is always running.
   - **Google Meet (Chrome)**: Directly toggles camera in the active Meet tab via Chrome JXA without stealing window focus
   - **Teams**: Cmd+Shift+O
   - **Zoom**: Cmd+Shift+V
@@ -249,6 +250,7 @@ For when you don't have the tablet handy, these global hotkeys work from anywher
 |---|---|
 | **Cmd+Alt+Ctrl+Shift+R** | Reload Hammerspoon config |
 | **Cmd+Alt+Ctrl+Shift+M** | Toggle mic mute |
+| **Cmd+Alt+Ctrl+Shift+T** (hold) | Push to talk — live while held. Bind it to a firmware key that holds the chord down, not a tap macro |
 | **Cmd+Alt+Ctrl+Shift+Space** | Spotify play/pause |
 | **Cmd+Alt+Ctrl+Shift+S** | 50/50 window split (focused window left, next window right) |
 
@@ -272,6 +274,85 @@ This reduces unnecessary processing while keeping real-time controls responsive.
 ### Connection Status
 
 If the server becomes unreachable, a red "CONNECTION LOST — RETRYING" banner appears at the top of the screen after 3 consecutive failed polls. It disappears automatically when the connection is restored.
+
+### Board Designs
+
+The board has several designs. Tap the **GEEKSPOONS** wordmark in the top-left corner to switch.
+
+| Design | URL | Idea |
+|---|---|---|
+| Next (home) | `/` | 12-hour dial whose rim carries the calendar, agenda list beside it |
+| Horizon | `/horizon` | Slab clock, large meeting countdown, timeline sliding under a fixed "now" line |
+| Terminal | `/terminal` | Green-phosphor console with the calendar as a listing |
+| Halo | `/halo` | No panels. Says what is going on in plain words ("Free for 18:42, until Stand-up at 3:00p"), with the day as one arc and a light at "now". The light and the accent colour follow the moment: teal when free, gold within 10 minutes of a meeting or its end, blue in a meeting, red when the mic is live |
+| Neon | `/neon` | Street-tech HUD. A solid yellow slab carries the clock, a bar of the day and the load readout in black; the slab turns red while the mic is live. Push to talk is a solid yellow key. A meeting drops in as an incoming-call banner (JOIN / DISMISS) from one minute before it starts until two minutes after, and a change of state (mic, meeting, call) tears the picture for a third of a second |
+| Guide | `/guide` | Hitchhiker's homage. "DON'T PANIC" in large friendly letters when free ("PANIC" when the mic is live), and the meeting in focus as a Guide entry with a dry remark |
+| Cluster | `/cluster` | Truck instrument panel. Left gauge is how far through the meeting you are (amber redline for the last stretch), right gauge is minutes to the next one or minutes left; driver info screen between them; unread counts as warning lights; mic as the gear selector (P muted, D live) |
+| Wasteland | `/wasteland` | Atomic-age wrist computer in one phosphor green: STAT (clock, condition bars, operator figure), DATA (meetings as a quest log), RADIO (Spotify and unread counts) |
+| Nixie | `/nixie` | Six glowing tubes for the time on a walnut and brass base, with the countdown on four smaller tubes |
+| Quartz | `/quartz` | 80s digital watch. The one light board: a grey-green LCD with seven-segment digits, annunciators, and a dot-matrix line for the meeting in focus; the LCD turns red when the mic is live |
+| Basecamp | `/basecamp` | Lakeside camp as a park poster. Sky follows the time of day and the weather line; campfire is the mic (embers muted, red blaze live); a boat crosses the lake as a meeting runs; a bobber twitches inside ten minutes and goes under at start. A trail sign carries the clock, meeting in focus and countdown |
+
+Every design keeps MIC, PUSH TO TALK and CAMERA in the same place along the bottom, shows the clock permanently, and marks a live mic across the whole screen. A JOIN control appears on a meeting that is running or starts within 15 minutes.
+
+The tablet lays the page out at 961x601 CSS pixels, not the panel's 1280x800 (the live figure is `tablet.screen` in `/api/status`). Size a design in `vw` / `vh`, keep `px` for hairlines and the smallest text, and test it at 961x601.
+
+A design is one HTML file holding its markup, CSS and a `Board.render(now)` function. Everything that talks to the Mac lives in `board-core.js`; the element ids it looks for are listed at the top of that file.
+
+The incoming-call banner and the glitch live in `board-core.js` and are opt-in: a design gets the banner by including a `#call` element, and the glitch by styling `body.glitch`, which the core holds for a third of a second on a change of state. Designs that include neither are unaffected.
+
+Designs and skins are discovered from the files in the config directory (`GET /api/boards` returns the list the switcher shows). Nothing else needs editing, and Hammerspoon does not need a reload:
+
+- **Add a design:** create `board-<id>.html`. It needs `<html data-board="<id>">`, `<meta name="board" content="Name|short note">`, and `<script src="/board-core.js">` followed by a script that sets `Board.render` and calls `Board.start()`. It is served at `/<id>`.
+- **Add a skin** (same layout, different colours or decoration): create `skin-<board id>-<skin id>.css` whose first line is `/* skin: Name | short note */`. It is loaded on top of that design at `/<board id>?skin=<skin id>` and listed under it in the switcher. A skin restates only what it changes, usually the CSS variables at the top of the design file.
+- Ids are lowercase letters and digits only.
+- Keep red for "mic live" and "urgent" in any skin.
+
+Included skins: `skin-next-holiday.css` (Holiday) and `skin-terminal-amber.css` (Amber).
+
+The switch is not remembered: reloading `/` always returns to Next.
+
+#### Running 24/7 on the tablet
+
+- **Pixel shift**: the board nudges its whole layout by up to 3px every 3 minutes, so static elements don't sit on the same LCD pixels all day (`shiftBoard()` in `board-core.js`).
+- **Tablet battery**: on a touch device served over HTTPS, the board reads the tablet's own battery, shows it in the top bar (`BAT 78%`, with `+` while charging) and reports it to the Mac once a minute and on every change. The reading appears in `/api/status` as `tablet` (`supported`, `level`, `charging`, `ageSecs`, and `screen`: the page's size in CSS pixels and its pixel ratio, e.g. `962x601x1.33`, which is what a design actually has to fit) and is absent until a tablet has reported; it is cleared by a Hammerspoon reload. Desktop browsers do not report. Nothing acts on the reading yet: it is there so a smart plug can later hold the charge between limits.
+- **No on-screen mute pill on the Mac**: the tablet is the mic status display. The Mac shows only the brief HUD when the state changes.
+
+#### What else the tablet's browser can tell us (ideas, not built)
+
+The board is served over HTTPS, which unlocks more of the browser than the battery reading. This is what Android's browser engine supports in general; only battery has been confirmed on the kiosk app, which embeds a cut-down browser. A throwaway probe page that tests each item and posts the result to the Mac would settle the rest in one reload.
+
+| Capability | Use here | Notes |
+|---|---|---|
+| Time to empty / time to full | Show beside `BAT nn%` | Same battery object we already read (`dischargingTime`, `chargingTime`) |
+| Offline shell (service worker) | Board shows "link lost" and recovers by itself instead of a browser error page when the Mac sleeps | Top pick |
+| Sound and speech | Chime or speak before a meeting, or when the mic goes live | Usually needs one tap after each page load before audio is allowed |
+| Screen wake lock | Keep the screen on | Probably redundant: the kiosk app already does it |
+| Page visibility | Mac knows whether the board is actually on screen, not just that the tablet is alive | The board already stops polling while hidden |
+| Motion sensors | Thump the desk to mute | Gimmick; typically no permission prompt on Android |
+| Network quality | Connection type, rough speed and latency | Not Wi-Fi signal strength or network name |
+| Microphone / camera | Room noise level; dim the board when nobody is there | Kiosk app must grant permission; a camera pointed at the desk all day for a small payoff |
+
+Not available to a web page: screen brightness (read or set), device temperature, battery health, Bluetooth, USB, notifications.
+
+The idle clock below belongs to the original dashboard at `/classic` only.
+
+### Idle Clock
+
+When nothing needs attention the board is replaced by a dim clock that still shows mic state, unread count and the next meeting. It drifts to a new position every minute. Any touch brings the board back.
+
+The clock shows only when all of these hold:
+
+- The Mac allows it (`idle.lua`, the `idle` field of `/api/status`): no call in progress (mic or camera in use), no push-to-talk hold, no urgent (red) badge, and the Mac untouched for 3 minutes or its screen locked/asleep
+- The tablet has not been touched for 3 minutes
+- No meeting is in progress or starting within 10 minutes
+- No modal is open and the last status poll succeeded
+
+To see why it isn't showing: `curl -s localhost:8080/api/status` and read `idle.blockers`. To preview it, open the dashboard with `?clock=1` and wait 5 seconds.
+
+### Request Origin Check
+
+`/api/action/*` accepts POST only, and refuses browser requests that come from another site (via `Sec-Fetch-Site` / `Origin`). Requests with no `Origin` header (curl, scripts) are allowed — LAN devices are trusted; this only stops a web page from using a LAN browser to press buttons. If a reverse proxy doesn't pass the original `Host` header, list its hostname in `DASHBOARD_ORIGINS` in `.env`. The API no longer sends CORS headers.
 
 ### PWA Installation
 
@@ -359,7 +440,10 @@ Triggers an action. Send with `body: '{}'`. Returns `{"status": "ok"}` (or error
 |---|---|
 | `mute_toggle` | `micMuted` (bool) |
 | `talk_start` | `micMuted` (bool, always false) |
+| `talk_hold` | `held` (bool — false if there is no lease to renew), `micMuted` (bool) |
 | `talk_stop` | `micMuted` (bool, always true) |
+
+Push-to-talk is leased (`ptt.lua`). `talk_start` opens the mic for 2.5 seconds; the dashboard sends `talk_hold` every 700ms while the button is held to renew it. If the renewals stop — tablet asleep, WiFi drop, page reload, cancelled touch — the server re-mutes by itself. A config reload mid-hold also re-mutes on startup.
 | `audio_mute` | `audioMuted` (bool) |
 
 #### Fire-and-forget actions
@@ -388,6 +472,7 @@ Triggers an action. Send with `body: '{}'`. Returns `{"status": "ok"}` (or error
 | `spotify_open` | Open/focus Spotify app |
 | `window_next_screen` | Move focused window to next display |
 | `window_split` | 50/50 window split |
+| `tablet_battery?supported=1&level=78&charging=0` | Sent by the board itself: stores the tablet's battery reading for `/api/status` |
 
 ### `POST /api/action/play_uri?track={uri}&context={uri}`
 
@@ -401,7 +486,16 @@ Debug endpoint showing cached attention state and window titles for Outlook, Tea
 
 | Path | Description |
 |---|---|
-| `GET /` | The web interface (index.html) |
+| `GET /` | The board, home design "Next" (`board-next.html`) |
+| `GET /horizon` | Board design "Horizon" (`board-horizon.html`) |
+| `GET /terminal` | Board design "Terminal" (`board-terminal.html`) |
+| `GET /halo` | Board design "Halo" (`board-halo.html`) |
+| `GET /neon` | Board design "Neon" (`board-neon.html`) |
+| `GET /guide`, `/cluster`, `/wasteland`, `/nixie`, `/quartz`, `/basecamp` | The other board designs (`board-<id>.html`) |
+| `GET /classic` | The original dashboard (`index.html` + `app.css` + `app.js`); not in the switcher |
+| `GET /<id>` | Any other `board-<id>.html` in the config directory |
+| `GET /api/boards` | The designs and skins found on disk (feeds the switcher) |
+| `GET /skin-<board>-<skin>.css` | A skin stylesheet |
 | `GET /manifest.json` | PWA manifest |
 | `GET /sw.js` | Service worker |
 | `GET /icon.svg` | App icon |
@@ -417,7 +511,15 @@ Debug endpoint showing cached attention state and window titles for Outlook, Tea
 ├── init.lua              # Entry point: loads modules, starts services, hotkeys
 ├── env.lua               # .env file parser
 ├── server.lua            # HTTP server + API endpoints
-├── index.html            # Web interface (single-page app, inline CSS/JS)
+├── board-core.js         # Shared by every board design: mic/PTT/camera, actions, polling, switcher
+├── board-next.html       # Board design "Next" (home): dial + agenda
+├── board-horizon.html    # Board design "Horizon": slab clock + timeline
+├── board-terminal.html   # Board design "Terminal": green-phosphor console
+├── board-halo.html       # Board design "Halo": plain words + day arc
+├── board-neon.html       # Board design "Neon": yellow slab street-tech HUD
+├── board-guide.html, board-cluster.html,
+│   board-wasteland.html, board-nixie.html, board-quartz.html, board-basecamp.html   # More board designs (see Board Designs)
+├── index.html            # Original dashboard, now served at /classic
 ├── attention.lua         # Attention provider registry + background cache
 ├── camera.lua            # Camera status via hs.camera (polls every 5s)
 ├── calendar.lua          # Calendar ICS fetcher (runs node script every 60s)
@@ -470,12 +572,9 @@ Attention providers (background refresh):
 
 ### Slack Debug Port
 
-Slack doesn't respect environment variables for debug ports when launched via Finder/Dock. GeekSpoons handles this automatically:
+Slack 4.53+ refuses to launch with `--remote-debugging-port` against its default profile (`--user-data-dir` must point outside it), so the automatic kill-and-relaunch that GeekSpoons used to perform has been removed. The only way to get port 9222 back is a separate Slack profile via `--user-data-dir`, which was judged not worth a second login.
 
-1. When Slack launches, an app watcher fires
-2. After 3 seconds, `ensureSlackDebugPort()` checks if port 9222 is listening
-3. If not, it hides Slack, kills it, and relaunches with `--remote-debugging-port=9222`
-4. The user sees a brief "Slack Loading..." alert; the kill/relaunch flicker is hidden
+Slack unread counts therefore come from the `root-state.json` fallback: `providers/slack.lua` reads `~/Library/Application Support/Slack/storage/root-state.json` for total unread and mention counts. The fallback has no channel/DM split: any mentions mark Slack urgent (red), otherwise unreads mark it attention (amber).
 
 ### Teams Debug Port
 
@@ -556,10 +655,9 @@ Fetches the ICS feed URL, parses it with `node-ical` (full RRULE/EXDATE/RDATE su
 
 ### Slack unread counts not working
 
-1. Verify Slack was relaunched with the debug port: `lsof -i :9222` should show LISTEN
-2. If not, quit Slack and relaunch Hammerspoon — it will relaunch Slack with the port
-3. Check `/tmp/refresh_attention.log` for errors
-4. Check `/tmp/slack_attention.json` for output
+1. Slack counts come from the `root-state.json` fallback — port 9222 is not expected to be open
+2. Check `/tmp/refresh_attention.log` for errors
+3. Check `/tmp/slack_attention.json` for output; errors there push the provider to the fallback
 
 ### Teams unread counts not working
 

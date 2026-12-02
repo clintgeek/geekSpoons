@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en" data-board="cluster">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Cluster|truck instrument panel">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#040506">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons Cluster</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Cluster.
+   A full-size pickup's instrument panel: two round gauges either side of a
+   driver-information screen, ice-white illumination on black, thin chrome
+   bezels, a row of tell-tales underneath.
+     Left gauge  (tach)  -- how far through the current meeting, 0-100%,
+                            the last stretch is the amber "redline".
+     Right gauge (speedo) -- minutes to the next meeting on 0-60 (pegged
+                            beyond an hour), or minutes left while in one.
+     Centre DIC          -- clock, the meeting in focus, trip computer,
+                            what follows, and an odometer (ISO week / day).
+   The gear indicator is the mic: P is muted, D is live. Red means the mic is
+   live or an unread is urgent and nothing else -- the redline is amber.
+   The gauge faces are drawn once; each second only needles and readouts move.
+   Sizes in vw / vh: the Fire lays this out at 961x601. */
+:root {
+    --bg: #040506;
+    --face: #07090b;
+    --panel: #0b0d10;
+    --panel-hi: #151a1f;
+    --line: #1c2227;
+    --line-hi: #2c343b;
+    --chrome-lo: #3a434b;
+    --chrome: #7d8890;
+    --chrome-hi: #c4ccd2;
+    --text: #eef5fa;
+    --ice: #bfe6ff;
+    --blue: #59c3ff;
+    --dim: #8b969e;
+    --faint: #4b555d;
+    --lamp-off: #232a30;
+    --amber: #ffa526;
+    --red: #ff2b2b;
+    --ink: #050607;
+    --font: 'Barlow Semi Condensed', 'Avenir Next Condensed', 'Arial Narrow', sans-serif;
+}
+body { --bezel: var(--chrome); }
+body.live { --bezel: var(--red); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); }
+body { color: var(--text); font-family: var(--font); font-weight: 500; user-select: none; -webkit-user-select: none; touch-action: manipulation; font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.label { font-size: 12px; font-weight: 600; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; }
+.micro { font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 24vh; gap: 12px; }
+
+/* ---- top bar ---- */
+.bar { display: flex; align-items: center; gap: 1.4vw; min-width: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; border-bottom: 1px solid var(--line-hi); }
+.bar > span { white-space: nowrap; }
+.bar #wx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar .mark { align-self: stretch; display: flex; align-items: center; padding-right: 1.2vw; border-right: 1px solid var(--line-hi); color: var(--chrome-hi); font-size: 13px; font-weight: 700; letter-spacing: 0.3em; cursor: pointer; }
+.bar .mark::after { content: '\25BE'; margin-left: 8px; color: var(--faint); letter-spacing: 0; }
+.bar .spacer { flex: 1; }
+.bar .air { display: none; align-items: center; gap: 8px; padding: 3px 12px; background: var(--red); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: 0.3em; }
+.bar .air .dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1.2s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }
+body.live .bar .air { display: flex; }
+body.live .bar { border-bottom-color: var(--red); }
+.link { display: flex; align-items: center; gap: 8px; }
+.link .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); }
+body.lost .link { color: var(--amber); }
+body.lost .link .dot { background: var(--amber); }
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 3px var(--red); opacity: 0; transition: opacity 0.12s; }
+body.live .frame { opacity: 1; }
+
+/* Mac unreachable: the cluster goes dark and a warning message comes up */
+.lostmsg { position: fixed; z-index: 35; top: 44px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px; padding: 6px 16px; background: var(--amber); color: var(--ink); font-size: 13px; font-weight: 700; letter-spacing: 0.2em; white-space: nowrap; pointer-events: none; }
+body.lost .lostmsg { display: flex; }
+body.lost .main { opacity: 0.38; }
+
+/* ---- the cluster ---- */
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 38vw minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 10vh; column-gap: 1.25vw; row-gap: 1.2vh; min-height: 0; min-width: 0; transition: opacity 0.2s; }
+
+/* gauges: an SVG face drawn once, scaled to fit the cell. Sizes in the
+   .gauge rules are SVG user units of the 200x200 viewBox, not screen pixels:
+   at 961x601 the gauge is ~272px across, so 1 unit is ~1.36px. */
+.gauge { position: relative; min-width: 0; min-height: 0; }
+.gauge svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
+.gauge .bz { fill: none; stroke: var(--bezel); stroke-width: 1.6; }
+.gauge .bz2 { fill: var(--face); stroke: var(--line-hi); stroke-width: 1; }
+.gauge .ring { fill: none; stroke: var(--line); stroke-width: 0.6; }
+.gauge .tk { stroke: var(--ice); stroke-linecap: butt; }
+.gauge .tk.maj { stroke-width: 2.2; stroke: var(--text); }
+.gauge .tk.min { stroke-width: 1.3; }
+.gauge .tk.fine { stroke-width: 0.7; stroke: var(--dim); }
+.gauge .tk.z { stroke: var(--amber); }
+.gauge .zone { fill: none; stroke: var(--amber); stroke-width: 3.5; }
+.gauge .zone.soft { stroke-opacity: 0.55; }
+.gauge .val { fill: none; stroke: var(--blue); stroke-width: 1.8; stroke-dasharray: 100 100; transition: stroke-dashoffset 0.6s ease-out; }
+.gauge .num { fill: var(--text); font-family: var(--font); font-size: 14px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.gauge .num.z { fill: var(--amber); }
+.gauge .ttl { fill: var(--ice); font-family: var(--font); font-size: 9px; font-weight: 600; letter-spacing: 0.16em; text-anchor: middle; }
+.gauge .unit { fill: var(--dim); font-family: var(--font); font-size: 8.5px; font-weight: 600; letter-spacing: 0.14em; text-anchor: middle; }
+.gauge .rd { fill: var(--text); font-family: var(--font); font-size: 22px; font-weight: 600; text-anchor: middle; }
+.gauge .rd.warn { fill: var(--amber); }
+.gauge .sub { fill: var(--dim); font-family: var(--font); font-size: 8.5px; font-weight: 600; letter-spacing: 0.14em; text-anchor: middle; }
+.gauge .needle { transform-origin: 0 0; transition: transform 0.6s ease-out; }
+.gauge .needle path { fill: var(--text); }
+.gauge .needle .tip { fill: var(--amber); }
+.gauge .hub { fill: #15191d; stroke: var(--chrome); stroke-width: 1.2; }
+#gTach { grid-column: 1; grid-row: 1; }
+#gSpd { grid-column: 3; grid-row: 1; }
+
+/* driver-information screen */
+.dic { grid-column: 2; grid-row: 1; position: relative; display: flex; flex-direction: column; gap: 0.9vh; min-width: 0; min-height: 0; overflow: hidden; padding: 1.1vh 1.45vw; background: var(--face); border: 1px solid var(--chrome-lo); border-radius: 1.2vw; box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 4px var(--line); }
+body.live .dic { border-color: var(--red); }
+.dic > * { flex: none; min-width: 0; }
+.dhead { display: flex; align-items: center; justify-content: space-between; height: 3.4vh; border-bottom: 1px solid var(--line-hi); padding-bottom: 0.4vh; }
+.gear { display: flex; align-items: center; gap: 0.35vw; color: var(--faint); }
+.gear .lbl { margin-right: 0.5vw; color: var(--dim); }
+.gear b { display: flex; align-items: center; justify-content: center; width: 2.6vh; height: 2.6vh; font-size: 2.2vh; font-weight: 700; line-height: 1; }
+body:not(.live) .gear .p { background: var(--ice); color: var(--ink); }
+body.live .gear .d { background: var(--red); color: #fff; }
+.gear .st { margin-left: 0.6vw; color: var(--ice); }
+.gear .st.on { display: none; color: var(--red); }
+body.live .gear .st.off { display: none; }
+body.live .gear .st.on { display: inline; }
+.dhead .pg { display: flex; gap: 4px; }
+.dhead .pg i { width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
+.dhead .pg i:first-child { background: var(--ice); }
+
+.clock { display: flex; align-items: baseline; justify-content: center; gap: 0.5vw; line-height: 0.9; }
+.clock .hm { font-size: 11vh; font-weight: 600; letter-spacing: -0.01em; }
+.clock .ss { font-size: 4vh; font-weight: 500; color: var(--dim); }
+.clock .ap { font-size: 3vh; font-weight: 600; color: var(--ice); letter-spacing: 0.08em; }
+
+.ftag { display: flex; align-items: center; gap: 0.8vw; color: var(--dim); }
+.ftag b { padding: 1px 7px; border: 1px solid var(--ice); color: var(--ice); }
+.ftag b.now { background: var(--ice); color: var(--ink); }
+.ftag b.wrap { border-color: var(--amber); background: var(--amber); color: var(--ink); }
+.ftag span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ftitle { font-size: 3.9vh; font-weight: 600; line-height: 1.15; }
+.fmeta { display: flex; align-items: center; justify-content: space-between; gap: 1vw; height: 4.6vh; }
+.fmeta .cd { min-width: 0; display: flex; align-items: baseline; gap: 0.6vw; white-space: nowrap; overflow: hidden; }
+.fmeta .cd small { font-size: 11px; font-weight: 600; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
+.fmeta .cd b { font-size: 3.3vh; font-weight: 700; color: var(--ice); }
+.fmeta .cd b.warn { color: var(--amber); }
+.join { flex: none; height: 4.4vh; padding: 0 1.6vw; border-radius: 0.5vw; background: var(--blue); color: var(--ink); font-size: 2.5vh; font-weight: 700; letter-spacing: 0.22em; }
+.join:active { background: var(--ice); }
+
+.trip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line-hi); border-bottom: 1px solid var(--line-hi); padding: 0.6vh 0; }
+.trip div { min-width: 0; padding-left: 0.8vw; border-left: 1px solid var(--line); }
+.trip div:first-child { border-left: 0; padding-left: 0; }
+.trip span { display: block; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trip b { display: block; font-size: 3.1vh; font-weight: 600; line-height: 1.1; white-space: nowrap; }
+
+.dic .nextl { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; gap: 0.3vh; }
+.nl { display: grid; grid-template-columns: 7.4vw minmax(0, 1fr) auto; gap: 0.8vw; align-items: baseline; font-size: 2.4vh; line-height: 1.3; color: var(--dim); }
+.nl .w { color: var(--ice); white-space: nowrap; }
+.nl .t { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nl .none { grid-column: 1 / -1; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; color: var(--faint); }
+
+.dfoot { display: flex; align-items: center; justify-content: space-between; gap: 1vw; height: 3.2vh; color: var(--dim); }
+.odo { display: flex; align-items: center; gap: 2px; }
+.odo .l { margin: 0 6px 0 10px; }
+.odo .l:first-child { margin-left: 0; }
+.odo s { display: flex; align-items: center; justify-content: center; width: 1.9vh; height: 2.8vh; background: #12161a; border-top: 1px solid var(--line-hi); color: var(--text); font-size: 2.2vh; font-weight: 600; text-decoration: none; }
+
+/* incoming call: pops up over the DIC like a phone call would (board-core.js) */
+.call { position: absolute; z-index: 5; top: 0; right: 0; bottom: 0; left: 0; display: none; flex-direction: column; justify-content: center; gap: 1.6vh; padding: 2vh 2vw; background: var(--face); border: 2px solid var(--blue); border-radius: 1.2vw; }
+.call.on { display: flex; }
+.call .k { display: flex; align-items: center; gap: 8px; color: var(--blue); }
+.call .k i { font-size: 3vh; }
+.call .who { min-width: 0; }
+.call .who b { display: block; font-size: 4.6vh; font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call .acts { display: flex; gap: 1vw; }
+.call .join { height: 6.4vh; padding: 0 3vw; font-size: 3vh; }
+.call .x { height: 6.4vh; padding: 0 2vw; border: 1px solid var(--chrome-lo); border-radius: 0.5vw; color: var(--dim); }
+
+/* tell-tales: the four unread signals, dark when quiet */
+.tells { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6vw; min-width: 0; min-height: 0; }
+.tell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3vh; min-width: 0; border: 1px solid var(--line); border-radius: 0.7vw; background: var(--panel); color: var(--lamp-off); }
+.tell:active { background: var(--panel-hi); }
+.tell .lamp { display: flex; align-items: center; gap: 0.35vw; }
+.tell i { font-size: 3.4vh; }
+.tell .c { font-size: 2.6vh; font-weight: 700; line-height: 1; }
+.tell .nm { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; color: var(--faint); }
+.tell.attention { color: var(--amber); border-color: rgba(255, 165, 38, 0.45); }
+.tell.urgent { color: var(--red); border-color: rgba(255, 43, 43, 0.6); }
+.tell.attention .nm, .tell.urgent .nm { color: var(--text); }
+.tell.loading { color: var(--faint); }
+
+/* infotainment strip */
+.media { grid-column: 2 / 4; grid-row: 2; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.2vw; min-width: 0; min-height: 0; padding: 0 0.8vw 0 1.2vw; border: 1px solid var(--line); border-radius: 0.7vw; background: var(--panel); overflow: hidden; }
+.media .src { display: flex; align-items: center; gap: 6px; color: var(--ice); }
+.media .src i { font-size: 2.8vh; }
+.media .tt { min-width: 0; display: flex; align-items: baseline; gap: 1vw; cursor: pointer; }
+.media .tt b { flex: 0 1 auto; min-width: 0; font-size: 2.9vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media .tt span { flex: 0 10 auto; min-width: 0; font-size: 2.3vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media .trk { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
+.media .fill { height: 100%; width: 0; background: var(--blue); transition: width 1s linear; }
+.transport { display: flex; align-items: center; gap: 0.3vw; }
+.transport button { width: 6.4vh; height: 6.4vh; display: flex; align-items: center; justify-content: center; font-size: 2.8vh; color: var(--dim); }
+.transport button:active, .transport button.on { color: var(--blue); }
+.transport .play { color: var(--text); font-size: 3.4vh; border: 1px solid var(--chrome-lo); border-radius: 50%; }
+
+/* bulb check: a change of state lights every lamp for a moment */
+@keyframes flick { 0% { opacity: 1; } 30% { opacity: 0.55; } 60% { opacity: 1; } 80% { opacity: 0.8; } 100% { opacity: 1; } }
+body.glitch .dic, body.glitch .gauge { animation: flick 0.32s steps(1) 1; }
+body.glitch .tell { color: var(--amber); }
+
+/* ---- control deck: same positions in every design ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 19.53vw; gap: 12px; min-height: 0; }
+.key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5vh; min-width: 0; border: 1px solid var(--chrome-lo); border-radius: 1.2vw; background: linear-gradient(180deg, #13171b 0%, #0a0c0f 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: transform 0.06s; }
+.key:active { transform: scale(0.985); }
+.key i { font-size: 6.4vh; color: var(--dim); }
+.key .name { font-size: 4.4vh; font-weight: 700; letter-spacing: 0.12em; line-height: 1; white-space: nowrap; }
+.key .hint { font-size: 12px; font-weight: 600; letter-spacing: 0.2em; color: var(--faint); text-transform: uppercase; }
+#mic.safe { border-color: var(--ice); }
+#mic.safe i { color: var(--ice); }
+#talk { border: 2px solid var(--chrome-hi); background: linear-gradient(180deg, #1d2329 0%, #0f1316 100%); }
+#talk i { color: var(--ice); }
+#talk .hint { color: var(--dim); }
+#mic.hot, #talk.hot { border-color: var(--red); background: var(--red); color: #fff; }
+#mic.hot i, #mic.hot .hint, #talk.hot i, #talk.hot .hint { color: rgba(255, 255, 255, 0.9); }
+#talk.hot { transform: scale(0.985); }
+/* camera on is a warning lamp, not red: red is the mic's */
+#cam.hot { border-color: var(--amber); background: var(--amber); color: var(--ink); }
+#cam.hot i, #cam.hot .hint { color: rgba(5, 6, 7, 0.8); }
+
+.aux { display: grid; grid-template-rows: 1.25fr 1fr 1fr; gap: 8px; min-height: 0; min-width: 0; }
+.aux button { border: 1px solid var(--line-hi); border-radius: 0.6vw; background: var(--panel); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 1.2vw; font-weight: 700; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; min-width: 0; }
+.aux button:active { background: var(--panel-hi); color: var(--blue); }
+.aux button i { font-size: 2.6vh; }
+.vol { display: grid; grid-template-columns: 4.22vw minmax(0, 1fr) 4.22vw; gap: 8px; min-width: 0; }
+.vol .lvl { flex-direction: column; gap: 5px !important; font-size: 12px !important; font-weight: 600 !important; }
+.segs { display: flex; gap: 2px; }
+.segs s { width: 0.42vw; min-width: 3px; height: 1.09vw; background: var(--line-hi); }
+.segs s.on { background: var(--blue); }
+.vol .lvl.off { color: var(--amber); border-color: var(--amber); }
+.vol .lvl.off .segs s.on { background: var(--amber); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.aux .out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- sheets: playlists and the design switcher (board-core.js) ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(2, 3, 4, 0.9); display: none; align-items: center; justify-content: center; }
+.sheet.open { display: flex; }
+.sheet .box { width: 40.62vw; max-width: 90vw; max-height: 88vh; overflow-y: auto; padding: 0 1.25vw 12px; background: var(--face); border: 1px solid var(--chrome-lo); border-radius: 1.2vw; }
+.sheet .box .label { margin: 0 -1.25vw 6px; padding: 10px 1.25vw; border-bottom: 1px solid var(--line-hi); color: var(--ice); font-size: 13px; font-weight: 700; letter-spacing: 0.24em; }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 8vh; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: 3.4vh; font-weight: 600; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet .pl.sub { padding-left: 3.44vw; }
+.sheet .pl:active, .sheet .pl.cur { background: rgba(89, 195, 255, 0.1); color: var(--blue); }
+.sheet .pl small { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; color: var(--dim); margin-left: 10px; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div class="frame"></div>
+<div class="lostmsg"><i class="ph-bold ph-warning"></i>LINK LOST · MAC NOT ANSWERING</div>
+
+<div class="deck">
+    <header class="bar">
+        <span class="mark">GEEKSPOONS</span>
+        <span id="date"></span>
+        <span id="wx"></span>
+        <span class="spacer"></span>
+        <span class="air"><span class="dot"></span>MIC LIVE</span>
+        <span class="spacer"></span>
+        <span id="batt"></span>
+        <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
+    </header>
+
+    <main class="main">
+        <div class="gauge" id="gTach"></div>
+
+        <section class="dic">
+            <div class="dhead micro">
+                <div class="gear"><span class="lbl">MIC</span><b class="p">P</b><b>R</b><b>N</b><b class="d">D</b><b>L</b><span class="st off">PARK · MUTED</span><span class="st on">DRIVE · LIVE</span></div>
+                <div class="pg"><i></i><i></i><i></i></div>
+            </div>
+            <div class="clock"><span class="hm" id="hm">--:--</span><span class="ss" id="ss"></span><span class="ap" id="ap"></span></div>
+            <div class="ftag micro"><b id="chip">CLEAR</b><span id="fWhen"></span></div>
+            <div class="ftitle ell" id="fTitle"></div>
+            <div class="fmeta"><div class="cd"><small id="fKick"></small><b id="fCount"></b></div><div id="fJoin"></div></div>
+            <div class="trip micro">
+                <div><span>LEFT TODAY</span><b id="kLeft">-</b></div>
+                <div><span>BOOKED</span><b id="kBooked">-</b></div>
+                <div><span>CLEAR AT</span><b id="kClear">-</b></div>
+            </div>
+            <div class="nextl" id="nextl"></div>
+            <div class="dfoot micro"><div class="odo" id="odo"></div><span>TRIP A</span></div>
+
+            <div class="call" id="call">
+                <div class="k micro"><i class="ph-bold ph-phone-incoming"></i><span id="callWhen"></span></div>
+                <div class="who"><b id="callTitle"></b></div>
+                <div class="acts"><button class="join" id="callJoin">JOIN</button><button class="x micro" id="callX">DISMISS</button></div>
+            </div>
+        </section>
+
+        <div class="gauge" id="gSpd"></div>
+
+        <div class="tells">
+            <button class="tell" data-sig="outlookweb" data-act="app_outlookweb"><span class="lamp"><i class="ph-bold ph-envelope-simple"></i><span class="c"></span></span><span class="nm">MAIL</span></button>
+            <button class="tell" data-sig="teams" data-act="app_teams"><span class="lamp"><i class="ph-bold ph-users-three"></i><span class="c"></span></span><span class="nm">TEAMS</span></button>
+            <button class="tell" data-sig="slack" data-act="app_slack"><span class="lamp"><i class="ph-bold ph-hash"></i><span class="c"></span></span><span class="nm">SLACK</span></button>
+            <button class="tell" data-sig="messages" data-act="app_messages"><span class="lamp"><i class="ph-bold ph-chat-circle-dots"></i><span class="c"></span></span><span class="nm">MSGS</span></button>
+        </div>
+
+        <div class="media">
+            <span class="src micro"><i class="ph-bold ph-music-notes"></i>MEDIA</span>
+            <div class="tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
+            <div class="transport">
+                <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
+                <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+                <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+                <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+                <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
+            </div>
+            <div class="trk"><div class="fill" id="fill"></div></div>
+        </div>
+    </main>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
+        <div class="aux">
+            <div class="vol">
+                <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
+                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
+                <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
+            </div>
+            <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
+            <div class="pair">
+                <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
+                <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
+
+const when = (d, now) => (d.toDateString() === now.toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short' }).toUpperCase() + ' ') + B.tf(d);
+const span = (ms) => { const m = Math.round(ms / 60e3); return m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? pad(m % 60) : '') : m + 'm'; };
+const clamp = (v) => Math.max(0, Math.min(1, v));
+
+// ---------------------------------------------------------------- gauge faces
+// 240 degree sweep, 0 at lower left, full at lower right; 0deg is straight up.
+// Drawn once. Per tick only the needle's rotation, the lit arc's dash offset
+// and two short readouts change.
+const SWEEP = 240, A0 = -120;
+const pt = (r, deg) => { const a = deg * Math.PI / 180; return [(100 + r * Math.sin(a)).toFixed(2), (100 - r * Math.cos(a)).toFixed(2)]; };
+const arc = (r, f0, f1) => {
+    const a0 = A0 + SWEEP * f0, a1 = A0 + SWEEP * f1, p0 = pt(r, a0), p1 = pt(r, a1);
+    return 'M' + p0[0] + ' ' + p0[1] + ' A' + r + ' ' + r + ' 0 ' + (a1 - a0 > 180 ? 1 : 0) + ' 1 ' + p1[0] + ' ' + p1[1];
+};
+function face(o) {
+    let s = '<svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+        '<circle class="bz" cx="100" cy="100" r="98"/>' +
+        '<circle class="bz2" cx="100" cy="100" r="95.6"/>' +
+        '<circle class="ring" cx="100" cy="100" r="54"/>' +
+        '<path class="val" id="' + o.id + 'Arc" pathLength="100" stroke-dashoffset="100" d="' + arc(92, 0, 1) + '"/>' +
+        '<path class="zone' + (o.soft ? ' soft' : '') + '" d="' + arc(75.5, o.zone[0] / o.max, o.zone[1] / o.max) + '"/>';
+    const steps = Math.round(o.max / o.fine);
+    for (let i = 0; i <= steps; i++) {
+        const v = i * o.fine, f = v / o.max, a = A0 + SWEEP * f;
+        const isMaj = Math.abs(v / o.major - Math.round(v / o.major)) < 1e-6;
+        const isMin = !isMaj && Math.abs(v / o.minor - Math.round(v / o.minor)) < 1e-6;
+        const len = isMaj ? 11 : isMin ? 7 : 4;
+        const inZone = v >= o.zone[0] - 1e-6 && v <= o.zone[1] + 1e-6;
+        const p0 = pt(89, a), p1 = pt(89 - len, a);
+        s += '<line class="tk ' + (isMaj ? 'maj' : isMin ? 'min' : 'fine') + (inZone ? ' z' : '') + '" x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] + '"/>';
+        if (isMaj) {
+            const p = pt(64, a);
+            s += '<text class="num' + (inZone ? ' z' : '') + '" x="' + p[0] + '" y="' + p[1] + '">' + o.num(v) + '</text>';
+        }
+    }
+    s += '<text class="ttl" id="' + o.id + 'Ttl" x="100" y="70">' + o.title + '</text>' +
+        '<text class="unit" x="100" y="81">' + o.unit + '</text>' +
+        '<text class="rd" id="' + o.id + 'Val" x="100" y="148"></text>' +
+        '<text class="sub" id="' + o.id + 'Sub" x="100" y="164"></text>' +
+        '<g transform="translate(100 100)"><g class="needle" id="' + o.id + 'Ndl" style="transform: rotate(' + A0 + 'deg)">' +
+        '<path d="M-2.6 14 L2.6 14 L1 -70 L-1 -70 Z"/><path class="tip" d="M1 -70 L0.7 -84 L-0.7 -84 L-1 -70 Z"/></g>' +
+        '<circle class="hub" r="8"/></g></svg>';
+    $(o.id).innerHTML = s;
+}
+face({ id: 'gTach', max: 10, major: 1, minor: 0.5, fine: 0.25, zone: [8.5, 10], title: 'MEETING %', unit: '×10', num: v => String(v) });
+face({ id: 'gSpd', max: 60, major: 10, minor: 5, fine: 1, zone: [0, 5], soft: true, title: 'MIN TO NEXT', unit: 'MINUTES', num: v => (v === 60 ? '60+' : String(v)) });
+
+function setGauge(id, f, val, sub, warn) {
+    f = clamp(f);
+    const n = $(id + 'Ndl'), a = (A0 + SWEEP * f).toFixed(1);
+    if (n._a !== a) { n._a = a; n.style.transform = 'rotate(' + a + 'deg)'; }
+    const arcEl = $(id + 'Arc'), off = (100 - f * 100).toFixed(1);
+    if (arcEl._o !== off) { arcEl._o = off; arcEl.setAttribute('stroke-dashoffset', off); }
+    B.setText(id + 'Val', val);
+    B.setText(id + 'Sub', sub);
+    const rd = $(id + 'Val');
+    if (rd._w !== !!warn) { rd._w = !!warn; rd.setAttribute('class', 'rd' + (warn ? ' warn' : '')); }
+}
+
+function renderGauges(now, ag) {
+    const cur = ag.cur, nxt = ag.nxt;
+    // Tach: share of the current meeting gone. Idles just off zero when free.
+    if (cur) {
+        const done = 1 - ag.frac;
+        setGauge('gTach', done, Math.round(done * 100) + '%', ag.closing ? 'WRAP UP' : 'ELAPSED', ag.closing);
+    } else {
+        setGauge('gTach', 0.035, 'IDLE', 'NO MEETING', false);
+    }
+    // Speedo: minutes left in this one, else minutes to the next; pegged past 60.
+    if (cur) {
+        B.setText('gSpdTtl', 'MIN LEFT');
+        setGauge('gSpd', ag.left / 3600e3, B.countdown(ag.left), 'ENDS ' + B.tf(new Date(cur.end)).toUpperCase(), ag.closing);
+    } else if (nxt) {
+        B.setText('gSpdTtl', 'MIN TO NEXT');
+        setGauge('gSpd', ag.until / 3600e3, B.countdown(ag.until), 'AT ' + when(new Date(nxt.start), now).toUpperCase(), ag.until <= 5 * 60e3);
+    } else {
+        B.setText('gSpdTtl', 'MIN TO NEXT');
+        setGauge('gSpd', 1, '--', 'NONE QUEUED', false);
+    }
+}
+
+// ---------------------------------------------------------------- DIC
+function renderClock(now) {
+    B.setText('hm', B.hm(now));
+    B.setText('ss', ':' + pad(now.getSeconds()));
+    B.setText('ap', now.getHours() < 12 ? 'AM' : 'PM');
+
+    // Odometer: ISO week and day of year.
+    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    const yday = Math.round((d - Date.UTC(now.getFullYear(), 0, 1)) / 86400e3) + 1;
+    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+    const week = Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400e3 + 1) / 7);
+    const digits = (str) => str.split('').map(c => '<s>' + c + '</s>').join('');
+    B.setHTML($('odo'), '<span class="l">WK</span>' + digits(pad(week)) + '<span class="l">DAY</span>' + digits(('00' + yday).slice(-3)));
+}
+
+function renderTrip(now, ag) {
+    // What is still to come today; overlaps merged, not counted twice.
+    const t = now.getTime(), today = now.toDateString();
+    const left = ag.evs.map(e => ({ s: new Date(e.start).getTime(), en: new Date(e.end).getTime() }))
+        .filter(p => new Date(p.s).toDateString() === today && p.en > t);
+    let booked = 0, edge = t, clear = 0;
+    left.forEach(p => {
+        const from = Math.max(p.s, edge);
+        if (p.en > from) { booked += p.en - from; edge = p.en; }
+        clear = Math.max(clear, p.en);
+    });
+    B.setText('kLeft', String(left.length));
+    B.setText('kBooked', left.length ? span(booked) : '0m');
+    B.setText('kClear', left.length ? B.tf(new Date(clear)) : 'NOW');
+}
+
+const NEXT_ROWS = 2;
+function renderFocus(now, ag) {
+    const cur = ag.cur, nxt = ag.nxt, focus = cur || nxt, t = now.getTime();
+    const chip = $('chip');
+    let chipText = 'CLEAR', chipCls = '';
+    if (cur) { chipText = ag.closing ? 'WRAP UP' : 'NOW'; chipCls = ag.closing ? 'wrap' : 'now'; }
+    else if (nxt) chipText = 'NEXT';
+    B.setText('chip', chipText);
+    if (chip.className !== chipCls) chip.className = chipCls;
+
+    B.setText('fWhen', focus ? when(new Date(focus.start), now) + ' – ' + B.tf(new Date(focus.end)) : 'nothing on the calendar');
+    B.setText('fTitle', focus ? (focus.title || 'Untitled') : 'Calendar clear');
+    B.setText('fKick', cur ? 'ends in' : nxt ? 'starts in' : '');
+    B.setText('fCount', cur ? B.countdown(ag.left) : nxt ? B.countdown(ag.until) : '');
+    const cd = $('fCount'), warn = !!(cur ? ag.closing : nxt && ag.until <= 5 * 60e3);
+    if (cd._w !== warn) { cd._w = warn; cd.className = warn ? 'warn' : ''; }
+
+    // JOIN lives in its own box, rewritten only when joinability changes.
+    B.setHTML($('fJoin'), B.joinable(focus, now) ? '<button class="join" data-join="' + esc(focus.joinURL) + '">JOIN</button>' : '');
+
+    const queue = ag.evs.filter(e => new Date(e.start).getTime() > t && e !== focus).slice(0, NEXT_ROWS);
+    B.setHTML($('nextl'), queue.length ? queue.map(e =>
+        '<div class="nl"><span class="w">' + when(new Date(e.start), now) + '</span><span class="t">' + esc(e.title || 'Untitled') +
+        '</span><span>' + span(new Date(e.end) - new Date(e.start)) + '</span></div>').join('')
+        : '<div class="nl"><span class="none">NOTHING AFTER THIS</span></div>');
+}
+
+B.render = (now) => {
+    const ag = B.agenda(now);
+    renderClock(now);
+    renderGauges(now, ag);
+    renderFocus(now, ag);
+    renderTrip(now, ag);
+};
+B.start();
+</script>
+</body>
+</html>

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en" data-board="terminal">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Terminal|green phosphor">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#020804">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Terminal.
+   A green-phosphor console: one pixel typeface, boxes with legends, a text
+   progress bar, the calendar as a listing. Markup, CSS and the drawing code
+   live here; everything that talks to the Mac is in board-core.js.
+   The scanlines are a single static gradient -- nothing animates but the
+   cursor, because the target is an old Fire HD 8. */
+:root {
+    --bg: #020804;
+    --fg: #4dff88;
+    --dim: #1f8a4c;
+    --faint: #0f4526;
+    --ink: #021006;
+    --amber: #ffb000;
+    --red: #ff4d4d;
+    --mono: 'VT323', ui-monospace, Menlo, monospace;
+    --gap: 14px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); }
+body { color: var(--fg); font-family: var(--mono); font-size: 3vh; line-height: 1.1; text-transform: uppercase; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-transform: inherit; }
+.scan { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.24) 3px); }
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 3px var(--red); opacity: 0; }
+body.live .frame { opacity: 1; }
+
+.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 26vh; gap: var(--gap); }
+
+/* ---- prompt line ---- */
+.bar { display: flex; align-items: center; gap: 16px; margin: 0 -14px; padding: 0 14px; color: var(--dim); white-space: nowrap; }
+.bar .mark { color: var(--fg); }
+.bar .cursor { width: 0.5em; height: 0.9em; background: var(--fg); animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }
+.bar .spacer { flex: 1; }
+.bar .air { display: none; }
+body.live .bar { background: var(--red); color: var(--ink); }
+body.live .bar .mark { color: var(--ink); }
+body.live .bar .cursor { background: var(--ink); }
+body.live .bar .air { display: inline; }
+body.lost #linkText { color: var(--red); }
+body.live.lost #linkText { color: var(--ink); }
+
+/* ---- boxes with a legend cut into the border ---- */
+.box { position: relative; border: 1px solid var(--dim); padding: 14px 14px 10px; min-height: 0; min-width: 0; }
+.box > .legend { position: absolute; top: -0.55em; left: 12px; padding: 0 8px; background: var(--bg); color: var(--dim); font-size: 2.4vh; }
+.box > .legend.r { left: auto; right: 12px; }
+
+.main { display: grid; grid-template-columns: 44% minmax(0, 1fr); gap: var(--gap); min-height: 0; padding-top: 6px; }
+
+/* ---- time ---- */
+.time { display: flex; flex-direction: column; justify-content: space-between; }
+/* Stretched tall: the pixel digits fill the box without getting wider. */
+.time .hm { height: 37vh; font-size: 34vh; line-height: 0.74; letter-spacing: -0.02em; white-space: nowrap; transform: scale(1, 1.45); transform-origin: 0 0; text-shadow: 0 0 18px rgba(77, 255, 136, 0.35); }
+body.live .time .hm { color: var(--red); text-shadow: 0 0 18px rgba(255, 77, 77, 0.4); }
+.kv { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); column-gap: 10px; row-gap: 0.2vh; }
+.kv dt { color: var(--dim); }
+.kv dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kv .big { font-size: 5.6vh; line-height: 0.95; }
+.kv .big.closing { color: var(--red); }
+.kv .barline { color: var(--dim); letter-spacing: 0.02em; }
+.kv .barline b { color: var(--fg); font-weight: normal; }
+.kv .barline.closing b { color: var(--red); }
+
+/* ---- right column ---- */
+.right { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: var(--gap); min-height: 0; min-width: 0; }
+.cal #rows { height: 100%; overflow: hidden; }
+.cal .row { display: grid; grid-template-columns: 4.2em 2.8em minmax(0, 1fr) auto; column-gap: 10px; align-items: center; height: 4.5vh; padding: 0 6px; }
+.cal .row .t, .cal .row .d { color: var(--dim); }
+.cal .row .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal .row .r { color: var(--dim); }
+.cal .row.now { background: var(--fg); color: var(--ink); }
+.cal .row.now .t, .cal .row.now .d, .cal .row.now .r { color: var(--ink); }
+.cal .row.soon .r { color: var(--amber); }
+.cal .day { color: var(--faint); height: 3.4vh; padding: 0 6px; white-space: nowrap; overflow: hidden; }
+.cal .join { padding: 0 6px; background: var(--ink); color: var(--fg); }
+.cal .row:not(.now) .join { background: var(--fg); color: var(--ink); }
+.cal .empty { color: var(--dim); padding: 6px; }
+
+.msg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-top: 12px; padding-bottom: 8px; }
+.sig { display: flex; justify-content: space-between; gap: 6px; padding: 2px 8px; color: var(--dim); min-width: 0; }
+.sig:active { background: var(--faint); }
+.sig b { font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sig .c:empty::before { content: '0'; color: var(--faint); }
+.sig.attention { color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+.sig.urgent { background: var(--red); color: var(--ink); }
+
+.play { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding-top: 12px; padding-bottom: 8px; }
+.play .tt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.play .tt span { color: var(--dim); }
+.play .tt span:not(:empty)::before { content: ' -- '; }
+.transport { display: flex; gap: 2px; }
+.transport button { width: 6vh; height: 5vh; font-size: 3vh; color: var(--dim); display: flex; align-items: center; justify-content: center; }
+.transport button:active, .transport button.on { color: var(--fg); }
+.transport .pp { color: var(--fg); }
+.play .trk { grid-column: 1 / -1; height: 2px; background: var(--faint); margin-top: 4px; }
+.play .fill { height: 100%; width: 0; background: var(--fg); transition: width 1s linear; }
+
+/* ---- control deck: same positions in every design ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 250px; gap: 12px; min-height: 0; }
+.key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6vh; border: 2px solid var(--dim); overflow: hidden; }
+.key .name { font-size: 5.6vh; line-height: 0.9; white-space: nowrap; }
+.key .name::before { content: '[ '; color: var(--dim); }
+.key .name::after { content: ' ]'; color: var(--dim); }
+.key .hint { color: var(--dim); font-size: 2.6vh; }
+.key:active { background: var(--faint); }
+.key.hot { background: var(--red); border-color: var(--red); color: var(--ink); }
+.key.hot .name::before, .key.hot .name::after, .key.hot .hint { color: var(--ink); }
+#mic.safe { border-color: var(--fg); }
+#talk { border-style: dashed; }
+#talk.hot { border-style: solid; }
+
+.aux { display: grid; grid-template-rows: 1.25fr 1fr 1fr; gap: 8px; min-height: 0; }
+.aux button { border: 1px solid var(--dim); display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--dim); min-width: 0; }
+.aux button:active { background: var(--faint); color: var(--fg); }
+.vol { display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 8px; }
+.vol .lvl { flex-direction: column; gap: 4px !important; color: var(--fg); }
+.segs { display: flex; gap: 3px; }
+.segs s { width: 6px; height: 12px; background: var(--faint); }
+.segs s.on { background: var(--fg); }
+.vol .lvl.off { color: var(--red); border-color: var(--red); }
+.vol .lvl.off .segs s.on { background: var(--red); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.aux .out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- sheets (playlists, design switcher) ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(1, 5, 2, 0.9); display: none; align-items: center; justify-content: center; }
+.sheet.open { display: flex; }
+.sheet .box { max-height: 88vh; overflow-y: auto; }
+.sheet .pl.sub { padding-left: 44px; }
+.sheet .box { width: 560px; max-width: 90vw; background: var(--bg); border-color: var(--fg); padding: 16px; }
+.sheet .box .label { color: var(--dim); margin-bottom: 8px; }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 8vh; padding: 0 12px; font-size: 4vh; }
+.sheet .pl::before { content: '> '; color: var(--dim); }
+.sheet .pl:active, .sheet .pl.cur { background: var(--fg); color: var(--ink); }
+.sheet .pl small { font-size: 2.6vh; color: var(--dim); margin-left: 10px; }
+.sheet .pl.cur small, .sheet .pl:active small { color: var(--ink); }
+/* the wordmark opens the design switcher (board-core.js) */
+.bar .mark { align-self: stretch; display: flex; align-items: center; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="frame"></div>
+<div class="scan"></div>
+
+<div class="deck">
+    <header class="bar">
+        <span class="mark">geekspoons@desk:~$</span>
+        <span class="cursor"></span>
+        <span class="air">*** ON AIR ***</span>
+        <span class="spacer"></span>
+        <span id="wx"></span>
+        <span id="date"></span>
+        <span id="batt"></span>
+        <span id="linkText">LINKED</span>
+    </header>
+
+    <main class="main">
+        <section class="box time">
+            <span class="legend">TIME</span>
+            <span class="legend r" id="ss"></span>
+            <div class="hm" id="hm">--:--</div>
+            <dl class="kv">
+                <dt id="k1">STATE</dt><dd id="state"></dd>
+                <dt id="k2">ENDS IN</dt><dd class="big" id="count"></dd>
+                <dt></dt><dd class="barline" id="barline"></dd>
+                <dt>WHAT</dt><dd id="what"></dd>
+                <dt>THEN</dt><dd id="then"></dd>
+            </dl>
+        </section>
+
+        <div class="right">
+            <section class="box cal">
+                <span class="legend">CAL</span>
+                <span class="legend r" id="calNote"></span>
+                <div id="rows"></div>
+            </section>
+            <section class="box msg">
+                <span class="legend">MSG</span>
+                <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><b>Outlook</b><span class="c"></span></button>
+                <button class="sig" data-sig="teams" data-act="app_teams"><b>Teams</b><span class="c"></span></button>
+                <button class="sig" data-sig="slack" data-act="app_slack"><b>Slack</b><span class="c"></span></button>
+                <button class="sig" data-sig="messages" data-act="app_messages"><b>iMsg</b><span class="c"></span></button>
+            </section>
+            <section class="box play">
+                <span class="legend">SPOTIFY</span>
+                <div class="tt" id="plOpen"><b id="track" style="font-weight:normal">--</b><span id="artist"></span></div>
+                <div class="transport">
+                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
+                    <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+                    <button class="pp" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+                    <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
+                </div>
+                <div class="trk"><div class="fill" id="fill"></div></div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
+        <button class="key" id="talk"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
+        <button class="key" id="cam"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
+        <div class="aux">
+            <div class="vol">
+                <button data-act="audio_voldown">-</button>
+                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">--</span></button>
+                <button data-act="audio_volup">+</button>
+            </div>
+            <button class="out" data-act="audio_cycle"><span id="outName">Output</span></button>
+            <div class="pair">
+                <button data-act="snap_selection">Snap</button>
+                <button data-act="record_screen">Rec</button>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
+
+// ---------------------------------------------------------------- time + status
+const BAR_CELLS = 26;
+function renderTime(now) {
+    B.setText('hm', B.hm(now));
+    B.setText('ss', ':' + pad(now.getSeconds()) + (now.getHours() < 12 ? ' AM' : ' PM'));
+
+    const ag = B.agenda(now), cur = ag.cur, nxt = ag.nxt;
+    if (cur) {
+        B.setText('state', 'in meeting');
+        B.setText('k2', 'ENDS IN');
+        B.setText('count', B.countdown(ag.left));
+        B.setText('what', cur.title || 'untitled');
+        B.setText('then', nxt ? B.tf(new Date(nxt.start)) + ' ' + (nxt.title || 'untitled') : 'nothing');
+    } else if (nxt) {
+        const s = new Date(nxt.start);
+        B.setText('state', 'free');
+        B.setText('k2', 'NEXT IN');
+        B.setText('count', B.countdown(ag.until));
+        B.setText('what', nxt.title || 'untitled');
+        B.setText('then', 'starts ' + (s.toDateString() === now.toDateString() ? '' : s.toLocaleDateString([], { weekday: 'short' }) + ' ') + B.tf(s));
+    } else {
+        B.setText('state', 'free');
+        B.setText('k2', 'NEXT IN');
+        B.setText('count', '--:--');
+        B.setText('what', 'nothing scheduled');
+        B.setText('then', '');
+    }
+    $('count').className = 'big' + (ag.closing ? ' closing' : '');
+    const lit = Math.round(ag.frac * BAR_CELLS);
+    B.setHTML($('barline'), '[<b>' + new Array(lit + 1).join('#') + '</b>' + new Array(BAR_CELLS - lit + 1).join('.') + ']');
+    $('barline').className = 'barline' + (ag.closing ? ' closing' : '');
+}
+
+// ---------------------------------------------------------------- calendar listing
+function renderCal(now) {
+    const today = now.toDateString();
+    const list = B.state.schedule.filter(e => new Date(e.end) > now).slice(0, 6);
+    if (!list.length) { B.setHTML($('rows'), '<div class="empty">no upcoming events</div>'); B.setText('calNote', ''); return; }
+    let html = '', day = today, left = 0;
+    list.forEach(e => {
+        const s = new Date(e.start), en = new Date(e.end);
+        if (s.toDateString() === today && !e.allDay) left++;
+        if (s.toDateString() !== day && s > now) {
+            day = s.toDateString();
+            html += '<div class="day">-- ' + esc(s.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })) + ' ------------------------------------------------</div>';
+        }
+        const isNow = s <= now && now < en, mins = Math.round((s - now) / 60000);
+        const soon = !isNow && mins <= 15;
+        let rel = '';
+        if (isNow) rel = '&lt;now&gt;';
+        else if (mins < 60) rel = '+' + mins + 'm';
+        else if (mins < 600) rel = '+' + Math.floor(mins / 60) + 'h' + pad(mins % 60);
+        const tail = (!e.allDay && B.joinable(e, now))
+            ? '<button class="join" data-join="' + esc(e.joinURL) + '">[join]</button>'
+            : '<span class="r">' + rel + '</span>';
+        html += '<div class="row' + (isNow ? ' now' : soon ? ' soon' : '') + '">' +
+            '<span class="t">' + (e.allDay ? 'all' : B.tf(s)) + '</span>' +
+            '<span class="d">' + (e.allDay ? 'day' : Math.round((en - s) / 60000) + 'm') + '</span>' +
+            '<span class="n">' + esc(e.title || 'untitled') + '</span>' + tail + '</div>';
+    });
+    B.setHTML($('rows'), html);
+    B.setText('calNote', left ? left + ' left today' : 'done for today');
+}
+
+B.render = (now) => { renderTime(now); renderCal(now); };
+B.start();
+</script>
+</body>
+</html>

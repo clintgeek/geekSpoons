@@ -769,12 +769,12 @@ i.ph-bold {
     background: linear-gradient(180deg, #05080A 0%, #080C10 100%);
     border: 1px solid #14211B;
     border-radius: var(--radius-panel);
-    padding: 16px 18px 14px 18px;
+    padding: 12px 16px 10px 16px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 8px;
     flex: 0 0 auto;
-    min-height: 320px;
+    min-height: 230px;
     box-shadow: inset 0 1px 0 rgba(30,215,96,0.04), 0 6px 18px rgba(0,0,0,0.45);
     position: relative;
     overflow: hidden;
@@ -874,9 +874,9 @@ i.ph-bold {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 8px;
+    gap: 4px;
     min-width: 0;
-    padding: 4px 0;
+    padding: 2px 0;
 }
 
 .now-playing-label {
@@ -890,29 +890,31 @@ i.ph-bold {
 }
 
 .track-name {
-    font-size: 42px;
+    font-size: 26px;
     font-weight: 800;
     color: var(--text-primary);
     letter-spacing: -0.01em;
-    line-height: 1.1;
+    line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .artist-name {
-    font-size: 28px;
+    font-size: 18px;
     font-weight: 700;
     color: var(--amber);
     letter-spacing: 0.02em;
+    line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .album-name {
-    font-size: 20px;
+    font-size: 13px;
     color: var(--text-secondary);
+    line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -932,7 +934,7 @@ i.ph-bold {
     z-index: 1;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
 }
 
 .progress-times {
@@ -985,8 +987,8 @@ i.ph-bold {
 }
 
 .pb-btn {
-    width: 60px;
-    height: 44px;
+    width: 52px;
+    height: 38px;
     background: linear-gradient(to bottom, #1C2736, #19212E);
     border: 1px solid var(--border);
     border-radius: 4px;
@@ -1023,8 +1025,8 @@ i.ph-bold {
 }
 
 .pb-play {
-    width: 76px;
-    height: 76px;
+    width: 56px;
+    height: 56px;
     border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, #1C2736 0%, #0F161F 100%);
     border: 2px solid var(--spotify-green);
@@ -1033,7 +1035,7 @@ i.ph-bold {
 }
 
 .pb-play i.ph-bold {
-    font-size: 28px;
+    font-size: 24px;
     line-height: 1;
 }
 
@@ -1050,8 +1052,8 @@ i.ph-bold {
 .open-spotify {
     position: relative;
     z-index: 1;
-    width: 60px;
-    height: 44px;
+    width: 52px;
+    height: 38px;
     background: linear-gradient(to bottom, #1C2736, #19212E);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
@@ -1498,9 +1500,92 @@ i.ph-bold {
     font-variant-numeric: tabular-nums;
 }
 
-/* Responsive height for meeting controls */
-@media (max-height: 800px) {
-    .track-name { font-size: 28px; }
-    .artist-name { font-size: 20px; }
-    .album-name { font-size: 14px; }
+
+
+/* ---------------------------------------------------------------------------
+   Idle clock. Replaces the board when nothing needs attention (see app.js).
+   Deliberately dim: this is what the tablet shows in an empty room.
+   --------------------------------------------------------------------------- */
+.clock-face {
+    position: fixed;
+    inset: 0;
+    z-index: 4000;
+    background: #000;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.6s ease, visibility 0s linear 0.6s;
+}
+
+.clock-face.active {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.6s ease, visibility 0s;
+}
+
+/* Positioned by transform from the top-left corner; app.js picks a new spot
+   every minute and this transition makes the move a slow glide. */
+.clock-block {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    white-space: nowrap;
+    transition: transform 8s ease-in-out;
+    will-change: transform;
+}
+
+.clock-time {
+    font-size: 26vh;
+    line-height: 1;
+    font-weight: 200;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+}
+
+.clock-date {
+    font-size: 4vh;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+.clock-status {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 10px;
+}
+
+.clock-pill {
+    font-family: 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 2.6vh;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border-highlight);
+    color: var(--text-muted);
+}
+
+.clock-pill.muted { color: var(--red); border-color: var(--red); }
+.clock-pill.live  { color: var(--green); border-color: var(--green); }
+
+.clock-unread {
+    font-family: 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 2.6vh;
+    font-weight: 700;
+    color: var(--amber);
+}
+
+.clock-next {
+    font-size: 3vh;
+    color: var(--text-muted);
+    max-width: 70vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }

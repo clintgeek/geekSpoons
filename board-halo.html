@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en" data-board="halo">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Halo|plain words and a day arc">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#04060C">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons Halo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Halo.
+   No panels. The board says what is going on in plain words, and the day is
+   one arc across the screen with a light travelling along it. That light is
+   the colour of the moment -- calm, soon, busy, live -- and it tints the
+   whole board, so the state reads from the corner of an eye.
+   Markup, CSS and the drawing code live here; everything that talks to the
+   Mac is in board-core.js. One static gradient, no blur, no animation: the
+   target is an old Fire HD 8. */
+:root {
+    --bg: #04060c;
+    --text: #f2f5fa;
+    --dim: rgba(242, 245, 250, 0.58);
+    --faint: rgba(242, 245, 250, 0.3);
+    --hair: rgba(242, 245, 250, 0.13);
+    --glass: rgba(242, 245, 250, 0.04);
+    --glass-hi: rgba(242, 245, 250, 0.1);
+    --calm: #4fe3d0;
+    --soon: #ffc857;
+    --busy: #7fb2ff;
+    --red: #ff3d4a;
+    --sans: 'Outfit', 'Avenir Next', 'Helvetica Neue', sans-serif;
+    --gap: 12px;
+}
+/* The colour of the moment. Later rules win: live beats everything. */
+body { --glow: var(--calm); }
+body.busy { --glow: var(--busy); }
+body.soon { --glow: var(--soon); }
+body.live { --glow: var(--red); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); }
+body { color: var(--text); font-family: var(--sans); font-weight: 300; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.label { font-size: 11px; font-weight: 500; letter-spacing: 0.24em; color: var(--dim); text-transform: uppercase; }
+
+/* the light: one gradient, centred on the point travelling along the arc */
+.sky { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; pointer-events: none; opacity: 0.24; background: radial-gradient(circle 560px at var(--sunx, 50%) var(--suny, 70%), var(--glow), transparent); }
+body.live .sky { opacity: 0.42; }
+body.lost .sky { opacity: 0.08; }
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 3px var(--red); opacity: 0; transition: opacity 0.12s; }
+body.live .frame { opacity: 1; }
+
+.deck { position: relative; z-index: 1; height: 100%; padding: 0 22px 16px; display: grid; grid-template-rows: 38px minmax(0, 1fr) 21vh 22vh; gap: var(--gap); }
+
+/* ---- top line ---- */
+.bar { display: flex; align-items: center; gap: 20px; font-size: 12px; font-weight: 500; letter-spacing: 0.22em; color: var(--dim); text-transform: uppercase; }
+.bar .mark { align-self: stretch; display: flex; align-items: center; padding-right: 10px; color: var(--text); cursor: pointer; }
+.bar .mark::after { content: '\25BE'; margin-left: 6px; opacity: 0.5; }
+.bar .spacer { flex: 1; }
+.bar .air { display: none; align-items: center; gap: 10px; color: var(--red); font-weight: 600; letter-spacing: 0.34em; }
+.bar .air .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
+body.live .bar .air { display: flex; }
+.link { display: flex; align-items: center; gap: 8px; }
+.link .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--glow); }
+body.lost .link { color: var(--red); }
+body.lost .link .dot { background: var(--red); }
+
+/* ---- hero: the time, then what is going on, in words ---- */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; min-height: 0; }
+.voice { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.clock { display: flex; align-items: flex-start; line-height: 0.86; }
+.clock #hm { font-size: 27vh; font-weight: 200; letter-spacing: -0.03em; margin-left: -0.04em; }
+.clock .ap { margin: 2.6vh 0 0 14px; font-size: 2vh; font-weight: 500; letter-spacing: 0.24em; color: var(--faint); }
+.say { margin-top: 2.2vh; font-size: 6.6vh; font-weight: 300; line-height: 1.08; letter-spacing: -0.01em; white-space: nowrap; }
+.say em { font-style: normal; font-weight: 400; color: var(--glow); }
+/* countdown digits sit in fixed cells so the line doesn't shiver as it ticks */
+.say em i { display: inline-block; width: 0.6em; text-align: center; font-style: normal; }
+.more { display: flex; align-items: center; gap: 16px; margin-top: 0.8vh; min-width: 0; font-size: 3.4vh; color: var(--dim); }
+.more .txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.more b { font-weight: 400; color: var(--text); }
+.join { flex: none; height: 5.4vh; padding: 0 22px; display: flex; align-items: center; border-radius: 999px; background: var(--glow); color: #04060c; font-size: 1.9vh; font-weight: 600; letter-spacing: 0.22em; }
+.join:active { opacity: 0.7; }
+.then { margin-top: 1vh; min-height: 2.8vh; font-size: 2.3vh; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.right { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 2vh; min-height: 0; padding-top: 1.4vh; }
+.sig { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 5.9vh; border-bottom: 1px solid var(--hair); }
+.sig:active { background: var(--glass); }
+.sig b { font-size: 2.5vh; font-weight: 300; color: var(--faint); }
+.sig .c { font-size: 3.8vh; font-weight: 300; line-height: 1; color: var(--faint); }
+.sig .c:empty::before { content: '\2013'; font-size: 2.4vh; }
+.sig.attention b, .sig.urgent b { color: var(--text); }
+.sig.attention .c { color: var(--soon); font-weight: 400; }
+.sig.urgent .c { color: var(--red); font-weight: 500; }
+.sig.urgent { border-bottom-color: var(--red); }
+
+.player { display: flex; flex-direction: column; justify-content: flex-end; gap: 1.2vh; min-height: 0; }
+.player .tt { min-width: 0; }
+.player .tt b { display: block; font-size: 2.7vh; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .tt span { display: block; font-size: 2vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .trk { height: 1px; background: var(--hair); }
+.player .fill { height: 3px; margin-top: -1px; width: 0; background: var(--glow); border-radius: 2px; transition: width 1s linear; }
+.transport { display: flex; justify-content: space-between; align-items: center; }
+.transport button { width: 5.4vh; height: 5.4vh; font-size: 2.5vh; color: var(--faint); display: flex; align-items: center; justify-content: center; }
+.transport button:active, .transport button.on { color: var(--glow); }
+.transport .play { color: var(--text); font-size: 3.2vh; }
+
+/* ---- the day arc ---- */
+.arc { min-height: 0; }
+.arc svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.arc .base { fill: none; stroke: var(--hair); stroke-width: 1; }
+.arc .trail { fill: none; stroke: var(--glow); stroke-width: 1.5; opacity: 0.5; }
+.arc .ev { fill: none; stroke: var(--dim); stroke-width: 7; stroke-linecap: round; }
+.arc .ev.done { stroke: var(--hair); }
+.arc .ev.nxt { stroke: var(--text); }
+.arc .ev.cur { stroke: var(--glow); stroke-width: 9; }
+.arc .hour { fill: var(--faint); font-size: 11px; font-weight: 500; letter-spacing: 0.14em; text-anchor: middle; }
+.arc .name { fill: var(--text); font-size: 14px; font-weight: 400; letter-spacing: 0.02em; text-anchor: middle; }
+.arc .sun { fill: var(--glow); stroke: var(--bg); stroke-width: 3; }
+.arc .ring { fill: none; stroke: var(--glow); stroke-width: 1.5; opacity: 0.45; }
+.arc .sun.out { fill: var(--bg); stroke: var(--glow); stroke-width: 2; }
+
+/* ---- controls: same positions in every design ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 250px; gap: var(--gap); min-height: 0; }
+.key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.7vh; border: 1px solid var(--hair); border-radius: 30px; background: var(--glass); transition: transform 0.06s; overflow: hidden; }
+.key:active { transform: scale(0.985); }
+.key i { font-size: 6vh; color: var(--dim); }
+.key .name { font-size: 3.3vh; font-weight: 500; letter-spacing: 0.16em; line-height: 1.1; }
+.key .hint { font-size: 11px; font-weight: 500; letter-spacing: 0.24em; color: var(--faint); text-transform: uppercase; }
+.key.hot { background: var(--red); border-color: var(--red); color: #fff; }
+.key.hot i, .key.hot .hint { color: rgba(255, 255, 255, 0.88); }
+#mic.safe i { color: var(--glow); }
+#talk { border-style: dashed; border-color: var(--faint); }
+#talk.hot { border-style: solid; border-color: var(--red); transform: scale(0.985); }
+
+.aux { display: grid; grid-template-rows: 1.25fr 1fr 1fr; gap: 8px; min-height: 0; }
+.aux button { border: 1px solid var(--hair); border-radius: 16px; background: var(--glass); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; min-width: 0; }
+.aux button:active { background: var(--glass-hi); color: var(--text); }
+.aux button i { font-size: 2.4vh; }
+.vol { display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 8px; }
+.vol .lvl { flex-direction: column; gap: 6px !important; }
+.segs { display: flex; gap: 4px; }
+.segs s { width: 4px; height: 14px; border-radius: 2px; background: var(--hair); }
+.segs s.on { background: var(--text); }
+.vol .lvl.off { color: var(--red); border-color: var(--red); }
+.vol .lvl.off .segs s.on { background: var(--red); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.aux .out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- sheets: playlists and the design switcher (board-core.js) ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(4, 6, 12, 0.92); display: none; align-items: center; justify-content: center; }
+.sheet.open { display: flex; }
+.sheet .box { width: 520px; max-width: 90vw; max-height: 88vh; overflow-y: auto; padding: 18px 22px; border: 1px solid var(--hair); border-radius: 26px; background: #0a0d15; }
+.sheet .box .label { margin-bottom: 10px; }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 8vh; padding: 0 12px; border-top: 1px solid var(--hair); font-size: 3vh; font-weight: 300; }
+.sheet .pl.sub { padding-left: 44px; }
+.sheet .pl:active, .sheet .pl.cur { color: var(--glow); }
+.sheet .pl small { font-size: 11px; font-weight: 500; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; margin-left: 10px; }
+</style>
+</head>
+<body>
+<div class="sky" id="sky"></div>
+<div class="frame"></div>
+
+<div class="deck">
+    <header class="bar">
+        <span class="mark">GEEKSPOONS</span>
+        <span id="date"></span>
+        <span id="wx"></span>
+        <span class="spacer"></span>
+        <span class="air"><span class="dot"></span>MIC LIVE</span>
+        <span class="spacer"></span>
+        <span id="batt"></span>
+        <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
+    </header>
+
+    <main class="hero">
+        <div class="voice">
+            <div class="clock"><span id="hm">--:--</span><span class="ap" id="ap"></span></div>
+            <div class="say" id="say"></div>
+            <div class="more" id="more"></div>
+            <div class="then" id="then"></div>
+        </div>
+        <div class="right">
+            <div class="signals">
+                <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><b>Outlook</b><span class="c"></span></button>
+                <button class="sig" data-sig="teams" data-act="app_teams"><b>Teams</b><span class="c"></span></button>
+                <button class="sig" data-sig="slack" data-act="app_slack"><b>Slack</b><span class="c"></span></button>
+                <button class="sig" data-sig="messages" data-act="app_messages"><b>Messages</b><span class="c"></span></button>
+            </div>
+            <div class="player">
+                <div class="tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
+                <div class="trk"><div class="fill" id="fill"></div></div>
+                <div class="transport">
+                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
+                    <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+                    <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+                    <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <section class="arc" id="arc"></section>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
+        <div class="aux">
+            <div class="vol">
+                <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
+                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
+                <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
+            </div>
+            <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
+            <div class="pair">
+                <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
+                <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+const B = Board, $ = B.$, esc = B.esc;
+
+// ---------------------------------------------------------------- the words
+// Digits go in fixed-width cells; see .say em i.
+const cells = (s) => esc(s).replace(/\d/g, d => '<i>' + d + '</i>');
+const when = (d, now) => (d.toDateString() === now.toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short' }) + ' ') + B.tf(d);
+const SOON_MS = 10 * 60e3;
+
+function renderVoice(now) {
+    B.setText('hm', B.hm(now));
+    B.setText('ap', now.getHours() < 12 ? 'AM' : 'PM');
+
+    const ag = B.agenda(now), cur = ag.cur, nxt = ag.nxt;
+    const after = nxt ? ag.evs[ag.evs.indexOf(nxt) + 1] : null;
+    let say, more = '', then = '', join = null;
+    if (cur) {
+        say = '<em>' + cells(B.countdown(ag.left)) + '</em> left';
+        more = 'in <b>' + esc(cur.title || 'Untitled') + '</b>, until ' + B.tf(new Date(cur.end));
+        if (nxt) then = 'Then ' + (nxt.title || 'Untitled') + ' at ' + when(new Date(nxt.start), now);
+        if (B.joinable(cur, now)) join = cur;
+    } else if (nxt) {
+        const s = new Date(nxt.start);
+        say = 'Free for <em>' + cells(B.countdown(ag.until)) + '</em>';
+        more = 'until <b>' + esc(nxt.title || 'Untitled') + '</b> at ' + when(s, now);
+        if (after) then = 'Then ' + (after.title || 'Untitled') + ' at ' + when(new Date(after.start), now);
+        if (B.joinable(nxt, now)) join = nxt;
+    } else {
+        say = 'Nothing scheduled';
+        more = 'Your calendar is clear.';
+    }
+    B.setHTML($('say'), say);
+    B.setHTML($('more'), '<span class="txt">' + more + '</span>' + (join ? '<button class="join" data-join="' + esc(join.joinURL) + '">JOIN</button>' : ''));
+    B.setText('then', then);
+
+    // The colour of the moment. body.live is the core's, and outranks these.
+    const soon = ag.closing || (!cur && !!nxt && ag.until <= SOON_MS);
+    document.body.classList.toggle('soon', soon);
+    document.body.classList.toggle('busy', !!cur && !soon);
+    return ag;
+}
+
+// ---------------------------------------------------------------- the arc
+// Today, 7am to 7pm (wider if a meeting falls outside), as one shallow arc.
+// Meetings are the thick stretches; the light sits at "now". Only the
+// meeting in focus is named -- the words above say the rest.
+function renderArc(now, ag) {
+    const el = $('arc'), W = el.clientWidth, H = el.clientHeight;
+    if (!W || !H) return;
+    const t = now.getTime(), today = now.toDateString();
+    const day0 = new Date(now); day0.setHours(0, 0, 0, 0);
+    const evs = ag.evs.filter(e => new Date(e.start).toDateString() === today)
+        .map(e => ({ e, s: new Date(e.start).getTime(), en: new Date(e.end).getTime() }));
+    let h0 = 7, h1 = 19;
+    evs.forEach(p => {
+        h0 = Math.min(h0, new Date(p.s).getHours());
+        h1 = Math.max(h1, Math.min(24, Math.ceil((p.en - day0.getTime()) / 3600e3)));
+    });
+    const t0 = day0.getTime() + h0 * 3600e3, t1 = day0.getTime() + h1 * 3600e3;
+
+    const PAD = 30, base = H - 26, rise = base - 36;
+    const u = (ms) => Math.max(0, Math.min(1, (ms - t0) / (t1 - t0)));
+    const X = (v) => PAD + v * (W - 2 * PAD), Y = (v) => base - 4 * rise * v * (1 - v);
+    const path = (a, b) => {
+        const n = Math.max(2, Math.ceil((b - a) * 60));
+        let d = '';
+        for (let i = 0; i <= n; i++) { const v = a + (b - a) * i / n; d += (i ? 'L' : 'M') + X(v).toFixed(1) + ' ' + Y(v).toFixed(1); }
+        return d;
+    };
+
+    const un = u(t), out = t < t0 || t > t1;
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '"><path class="base" d="' + path(0, 1) + '"/>';
+    if (un > 0) svg += '<path class="trail" d="' + path(0, un) + '"/>';
+    const step = h1 - h0 > 14 ? 3 : 2;
+    for (let h = h0; h <= h1; h += step) {
+        const v = (h - h0) / (h1 - h0);
+        svg += '<text class="hour" x="' + X(v).toFixed(1) + '" y="' + (Y(v) + 20).toFixed(1) + '">' + ((h % 12) || 12) + (h % 24 < 12 ? 'A' : 'P') + '</text>';
+    }
+    evs.forEach(p => {
+        const cls = p.e === ag.cur ? ' cur' : p.e === ag.nxt ? ' nxt' : p.en <= t ? ' done' : '';
+        svg += '<path class="ev' + cls + '" d="' + path(u(p.s), u(p.en)) + '"/>';
+    });
+    const focus = evs.find(p => p.e === (ag.cur || ag.nxt));
+    if (focus) {
+        const v = (u(focus.s) + u(focus.en)) / 2;
+        let name = focus.e.title || 'Untitled';
+        if (name.length > 30) name = name.slice(0, 29) + '…';
+        svg += '<text class="name" x="' + Math.max(120, Math.min(W - 120, X(v))).toFixed(1) + '" y="' + (Y(v) - 16).toFixed(1) + '">' + esc(name) + '</text>';
+    }
+    const sx = X(un), sy = Y(un);
+    svg += (out ? '' : '<circle class="ring" cx="' + sx.toFixed(1) + '" cy="' + sy.toFixed(1) + '" r="15"/>') +
+        '<circle class="sun' + (out ? ' out' : '') + '" cx="' + sx.toFixed(1) + '" cy="' + sy.toFixed(1) + '" r="8"/></svg>';
+    B.setHTML(el, svg);
+
+    // Move the light to the same point. It only repaints when the point has
+    // moved a whole pixel, which is every half minute or so.
+    const r = el.getBoundingClientRect(), sky = $('sky');
+    const at = Math.round(r.left + sx) + 'px ' + Math.round(r.top + sy) + 'px';
+    if (sky._at !== at) {
+        sky._at = at;
+        sky.style.setProperty('--sunx', Math.round(r.left + sx) + 'px');
+        sky.style.setProperty('--suny', Math.round(r.top + sy) + 'px');
+    }
+}
+
+B.render = (now) => { renderArc(now, renderVoice(now)); };
+B.start();
+</script>
+</body>
+</html>

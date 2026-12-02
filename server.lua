@@ -4,6 +4,7 @@ local server = {}
 local spotify = require("spotify")
 local mute = require("mute")
 local meeting = require("meeting")
+local ptt = require("ptt")
 local winManager = require("window")
 local audio = require("audio")
 local screenshot = require("screenshot")
@@ -13,18 +14,66 @@ local attention = require("attention")
 local camera = require("camera")
 local calendar = require("calendar")
 local weather = require("weather")
+local idle = require("idle")
+local env = require("env")
 
 local httpServer = nil
 local port = 8080
 
+-- Response headers. The name is historical: this used to send
+-- Access-Control-Allow-Origin: *, which let any web page open in any browser
+-- on the LAN read /api/status (calendar titles, unread counts). The dashboard
+-- is served from this same origin and never needed CORS.
 local function corsHeaders(contentType)
     return {
         ["Content-Type"] = contentType or "text/html; charset=utf-8",
-        ["Access-Control-Allow-Origin"] = "*",
-        ["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS",
-        ["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With",
         ["Cache-Control"] = "no-cache, no-store, must-revalidate"
     }
+end
+
+-- Actions change things on this Mac -- they open the mic -- so they must come
+-- from the dashboard, not from whatever page happens to be open in a browser
+-- that can reach this port. This is not authentication (LAN devices are
+-- trusted here by design); it stops a *web page* from using a trusted
+-- browser as its proxy, which needs no credentials and no CORS:
+-- <img src=".../api/action/talk_start"> was enough.
+--
+--   * POST only, so images, links and navigations can't trigger anything.
+--   * A browser says where a POST came from. Reject it when that isn't us.
+--   * No Origin header at all means not a browser (curl, a script): allowed.
+--
+-- DASHBOARD_ORIGINS in .env (comma-separated hostnames) adds origins to
+-- accept, for a reverse proxy that doesn't pass the original Host through.
+local function hostOf(value)
+    if not value or value == "" then return nil end
+    local h = tostring(value):lower()
+    h = h:gsub("^%a[%w+.-]*://", "")
+    h = h:gsub("[:/].*$", "")
+    return h
+end
+
+local extraOrigins = {}
+for item in (env.get("DASHBOARD_ORIGINS") or ""):gmatch("[^,%s]+") do
+    local h = hostOf(item)
+    if h then extraOrigins[h] = true end
+end
+
+local function actionAllowed(method, headers)
+    if method ~= "POST" then return false, 405, "POST required" end
+
+    local h = {}
+    for k, v in pairs(headers or {}) do h[tostring(k):lower()] = tostring(v) end
+
+    local site = h["sec-fetch-site"]
+    if site == "same-origin" or site == "none" then return true end
+    if site == "cross-site" then return false, 403, "cross-site request refused" end
+
+    local origin = hostOf(h["origin"])
+    if not origin then return true end
+    if origin == hostOf(h["host"]) or origin == hostOf(h["x-forwarded-host"]) or extraOrigins[origin] then
+        return true
+    end
+    return false, 403, "origin not allowed: " .. origin
 end
 
 local function jsonResponse(data)
@@ -77,8 +126,92 @@ local function getIconSVG()
     return svg, 200, corsHeaders("image/svg+xml")
 end
 
-local function getHTML()
-    local f = io.open(hs.configdir .. "/index.html", "rb")
+-- The board designs and their skins are discovered from the files in the
+-- config directory, so adding one is a matter of dropping a file in:
+--
+--   board-<id>.html          a design, served at /<id> (the home one at /).
+--                            Names itself with
+--                            <meta name="board" content="Name|short note">.
+--   skin-<board>-<id>.css    a skin for that design: CSS loaded on top of it
+--                            when the page is opened with ?skin=<id>. Names
+--                            itself in its first line: /* skin: Name | note */
+--
+-- Ids are lowercase letters and digits only. That keeps the file names
+-- unambiguous and means no request can name a path outside this directory.
+-- /classic is the original dashboard, reachable by URL but not listed.
+local BOARD_HOME = "next"
+
+local function readHead(file, bytes)
+    local f = io.open(hs.configdir .. "/" .. file, "rb")
+    if not f then return "" end
+    local c = f:read(bytes) or ""
+    f:close()
+    return c
+end
+
+local function trim(s)
+    return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function listBoards()
+    local boards, byId, skins = {}, {}, {}
+    for file in hs.fs.dir(hs.configdir) do
+        local id = file:match("^board%-([a-z0-9]+)%.html$")
+        if id then
+            local name, note = readHead(file, 2048):match('<meta name="board" content="([^"|]*)|?([^"]*)"')
+            local board = {
+                id = id,
+                name = trim(name) ~= "" and trim(name) or id,
+                note = trim(note),
+                path = (id == BOARD_HOME) and "/" or ("/" .. id),
+                skins = {},
+            }
+            table.insert(boards, board)
+            byId[id] = board
+        end
+        local boardId, skinId = file:match("^skin%-([a-z0-9]+)%-([a-z0-9]+)%.css$")
+        if boardId then
+            local name, note = readHead(file, 512):match("skin:%s*([^|\n*]*)|?([^\n*]*)")
+            table.insert(skins, {
+                board = boardId,
+                id = skinId,
+                name = trim(name) ~= "" and trim(name) or skinId,
+                note = trim(note),
+            })
+        end
+    end
+    table.sort(skins, function(a, b) return a.name:lower() < b.name:lower() end)
+    for _, skin in ipairs(skins) do
+        local board = byId[skin.board]
+        if board then
+            table.insert(board.skins, { id = skin.id, name = skin.name, note = skin.note })
+        end
+    end
+    -- Home first, the rest by name.
+    table.sort(boards, function(a, b)
+        if (a.id == BOARD_HOME) ~= (b.id == BOARD_HOME) then return a.id == BOARD_HOME end
+        return a.name:lower() < b.name:lower()
+    end)
+    return boards
+end
+
+-- The file behind a document route, or nil.
+local function boardFile(route)
+    if route == "" or route == "/" or route == "/index.html" then
+        return "/board-" .. BOARD_HOME .. ".html"
+    end
+    if route == "/classic" then return "/index.html" end
+    local id = route:match("^/([a-z0-9]+)$")
+    if id then
+        local file = "/board-" .. id .. ".html"
+        local f = io.open(hs.configdir .. file, "rb")
+        if f then f:close(); return file end
+    end
+    return nil
+end
+
+local function getHTML(file)
+    local f = io.open(hs.configdir .. file, "rb")
     if not f then
         return "dashboard not found", 500, corsHeaders("text/plain; charset=utf-8")
     end
@@ -97,6 +230,8 @@ end
 local STATIC_FILES = {
     ["/app.css"] = "text/css; charset=utf-8",
     ["/app.js"]  = "application/javascript; charset=utf-8",
+    -- Shared by every board design.
+    ["/board-core.js"] = "application/javascript; charset=utf-8",
 }
 
 local function serveStatic(path)
@@ -113,9 +248,22 @@ local function notFound(path)
     return "not found: " .. path, 404, corsHeaders("text/plain; charset=utf-8")
 end
 
+-- The tablet's own battery, as last reported by the board page running on it
+-- (board-core.js). Kept in memory only: it is re-sent every minute, so a
+-- reload loses nothing worth keeping.
+local tabletBattery = nil
+
 local function handleRequest(method, path, headers, body)
     if method == "OPTIONS" then
         return "", 200, corsHeaders()
+    end
+
+    if path:sub(1, 12) == "/api/action/" then
+        local allowed, code, reason = actionAllowed(method, headers)
+        if not allowed then
+            print("refused " .. tostring(method) .. " " .. path .. ": " .. tostring(reason))
+            return hs.json.encode({ status = "error", error = reason }), code, corsHeaders("application/json")
+        end
     end
 
     if path == "/manifest.json" then
@@ -137,8 +285,25 @@ local function handleRequest(method, path, headers, body)
             camera = safeStatus(function() return camera.getStatus() end),
             nextUp = safeStatus(function() return calendar.getStatus() end),
             weather = safeStatus(function() return weather.getStatus() end),
+            idle = safeStatus(function() return idle.getStatus() end),
         }
+        if tabletBattery then
+            data.tablet = {
+                supported = tabletBattery.supported,
+                level = tabletBattery.level,
+                charging = tabletBattery.charging,
+                screen = tabletBattery.screen,
+                ageSecs = os.time() - tabletBattery.at,
+            }
+        end
         return jsonResponse(data)
+    elseif path == "/api/boards" then
+        local ok, boards = pcall(listBoards)
+        if not ok then
+            print("listBoards failed: " .. tostring(boards))
+            boards = {}
+        end
+        return jsonResponse({ home = BOARD_HOME, boards = boards })
     elseif path == "/api/debug/attention" then
         local data = {
             cached = attention.getStatus(),
@@ -181,6 +346,18 @@ local function handleRequest(method, path, headers, body)
             end
         end
         return jsonResponse({status = "error", error = "device not found"})
+    elseif path:find("/api/action/tablet_battery", 1, true) then
+        local level = tonumber(path:match("level=(%d+)"))
+        if level and level > 100 then level = 100 end
+        tabletBattery = {
+            supported = path:match("supported=1") ~= nil,
+            level = level,
+            charging = path:match("charging=1") ~= nil,
+            -- the page's size in CSS pixels and its pixel ratio, e.g. 962x601x1.33
+            screen = path:match("screen=([%dx%.]+)"),
+            at = os.time(),
+        }
+        return jsonResponse({status = "ok"})
     elseif path:find("/api/action/join_meeting", 1, true) then
         local url = path:match("url=([^&]+)")
         if not url then
@@ -214,9 +391,13 @@ local function handleRequest(method, path, headers, body)
 
         -- Actions that return a result (synchronous, need pcall)
         local actionResults = {
-            mute_toggle    = function() local m = mute.toggleMute(); meeting.toggleMute(); return {micMuted = m} end,
-            talk_start     = function() local m = mute.startTalk(); meeting.startTalk(); return {micMuted = m} end,
-            talk_stop      = function() local m = mute.stopTalk(); meeting.stopTalk(); return {micMuted = m} end,
+            mute_toggle    = function() local m = mute.toggleMute(); meeting.toggleMute(m); return {micMuted = m} end,
+            -- Push-to-talk runs on a lease (see ptt.lua): talk_start opens the
+            -- mic, talk_hold renews while the button is held, and if the
+            -- renewals stop the server re-mutes by itself.
+            talk_start     = function() return {micMuted = ptt.start()} end,
+            talk_hold      = function() local held = ptt.renew(); return {held = held, micMuted = mute.isMuted()} end,
+            talk_stop      = function() return {micMuted = ptt.stop()} end,
             audio_mute     = function() return {audioMuted = audio.toggleMute()} end,
             cam_toggle     = function()
                 meeting.toggleCamera()
@@ -284,12 +465,26 @@ local function handleRequest(method, path, headers, body)
     -- Serve the dashboard only for the document paths. Everything else used to
     -- fall through to a 200 with the full 98KB page, which masked typo'd API
     -- routes and made a missing asset look like a successful load.
-    if path == "/" or path == "" or path == "/index.html" then
-        return getHTML()
+    -- The path arrives with its query string attached; the page reads its own
+    -- (?clock=1), so it must not stop the document from being found.
+    local route = path:gsub("%?.*$", "")
+
+    local board = boardFile(route)
+    if board then
+        return getHTML(board)
     end
 
-    if STATIC_FILES[path] then
-        return serveStatic(path)
+    if route:match("^/skin%-[a-z0-9]+%-[a-z0-9]+%.css$") then
+        local f = io.open(hs.configdir .. route, "rb")
+        if f then
+            local c = f:read("*all")
+            f:close()
+            return c, 200, corsHeaders("text/css; charset=utf-8")
+        end
+    end
+
+    if STATIC_FILES[route] then
+        return serveStatic(route)
     end
 
     return notFound(path)

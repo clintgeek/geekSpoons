@@ -241,6 +241,20 @@
     </div>
 
 
+    <!-- IDLE CLOCK: shown instead of the board when nothing needs attention.
+         Any touch brings the board back. See the "Idle clock" block in app.js. -->
+    <div class="clock-face" id="clockFace">
+        <div class="clock-block" id="clockBlock">
+            <div class="clock-time" id="clockTime">--:--</div>
+            <div class="clock-date" id="clockDate"></div>
+            <div class="clock-status">
+                <span class="clock-pill" id="clockMic">MIC</span>
+                <span class="clock-unread" id="clockUnread"></span>
+            </div>
+            <div class="clock-next" id="clockNext"></div>
+        </div>
+    </div>
+
     <div id="playlistModal" class="modal-overlay" onclick="if(event.target === this) togglePlaylistModal()">
         <div class="modal">
             <div class="modal-header">

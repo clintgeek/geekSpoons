@@ -1,0 +1,13 @@
+/* skin: Amber | amber phosphor */
+/* A skin only needs to restate what it changes. The variables are declared
+   at the top of board-terminal.html; anything hard-coded there (the clock's
+   glow, below) can be overridden by selector. */
+:root {
+    --bg: #0a0600;
+    --fg: #ffb000;
+    --dim: #a06a00;
+    --faint: #4a3000;
+    --ink: #140c00;
+    --amber: #f2f2e6; /* "needs attention" must still stand out from amber text */
+}
+.time .hm { text-shadow: 0 0 18px rgba(255, 176, 0, 0.35); }

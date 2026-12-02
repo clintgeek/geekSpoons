@@ -1,5 +1,18 @@
+// --- Idle clock state ---
+// Declared first: the helpers below write to it, and some of them run while
+// this file is still being evaluated.
+const clockState = {
+    showing: false,
+    serverIdle: false,       // the Mac's verdict (idle.lua), from /api/status
+    micMuted: true,
+    attention: {},
+    lastTouchAt: Date.now(),
+    lastDriftAt: 0,
+};
+
 // --- UI state helpers ---
 function applyMicState(muted) {
+    clockState.micMuted = !!muted;
     const micBtn = document.getElementById('micBtn');
     const micLabel = document.getElementById('micLabel');
     if (micBtn && micLabel) {
@@ -62,30 +75,71 @@ function triggerAction(action) {
 }
 
 // --- Talk button touch handlers ---
+// The server only keeps the mic open on a short lease (ptt.lua). While the
+// button is held we renew it; if this page dies, sleeps or loses the network
+// the renewals stop and the server re-mutes on its own. The release request
+// below is the fast path, not the safety net.
 const talkBtn = document.getElementById('talkBtn');
 if (talkBtn) {
+    const TALK_RENEW_MS = 700; // well inside the server's 2.5s lease
+    let talkRenewTimer = null;
+
+    const talkPost = (action, extra) =>
+        fetch('/api/action/' + action, Object.assign({ method: 'POST', body: '{}' }, extra))
+            .then(r => r.json());
+
+    // Drop the pressed state locally without telling the server.
+    const endHold = () => {
+        talkBtn.classList.remove('pushed');
+        if (talkRenewTimer) { clearInterval(talkRenewTimer); talkRenewTimer = null; }
+    };
+
+    const renewTalk = () => {
+        talkPost('talk_hold')
+            .then(data => {
+                // held === false: the lease ran out server-side (or Hammerspoon
+                // reloaded) and the mic is already muted. Stop pretending.
+                if (data && data.held === false && talkBtn.classList.contains('pushed')) {
+                    endHold();
+                    applyMicState(data.micMuted !== undefined ? data.micMuted : true);
+                }
+            })
+            .catch(() => {}); // unreachable: the server's lease handles it
+    };
+
     const startTalk = () => {
+        if (talkBtn.classList.contains('pushed')) return;
         talkBtn.classList.add('pushed');
         applyMicState(false); // push-to-talk goes live immediately
-        fetch('/api/action/talk_start', { method: 'POST', body: '{}' })
-            .then(r => r.json())
+        talkPost('talk_start')
             .then(data => { if (data && data.micMuted !== undefined) applyMicState(data.micMuted); })
             .catch(() => {});
+        talkRenewTimer = setInterval(renewTalk, TALK_RENEW_MS);
     };
+
     const stopTalk = () => {
         if (!talkBtn.classList.contains('pushed')) return;
-        talkBtn.classList.remove('pushed');
+        endHold();
         applyMicState(true); // released -> back to muted
-        fetch('/api/action/talk_stop', { method: 'POST', body: '{}' })
-            .then(r => r.json())
+        // keepalive lets the request outlive the page when the release is
+        // caused by the page going away.
+        talkPost('talk_stop', { keepalive: true })
             .then(data => { if (data && data.micMuted !== undefined) applyMicState(data.micMuted); })
             .catch(() => {});
     };
+
     talkBtn.addEventListener('mousedown', startTalk);
     talkBtn.addEventListener('mouseup', stopTalk);
     talkBtn.addEventListener('mouseleave', stopTalk);
     talkBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startTalk(); });
     talkBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopTalk(); });
+    // The OS can take a touch away without ever sending touchend (a system
+    // gesture, a notification shade, a palm). That used to leave the mic live.
+    talkBtn.addEventListener('touchcancel', stopTalk);
+    // Anything that means "nobody is looking at this button any more".
+    window.addEventListener('blur', stopTalk);
+    window.addEventListener('pagehide', stopTalk);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopTalk(); });
 }
 
 // --- Formatting ---
@@ -345,9 +399,17 @@ function updateStatus(includeSlow) {
                 if (data.nextUp) { slowData.nextUp = data.nextUp; renderNextUp(data.nextUp); }
                 if (data.weather) { slowData.weather = data.weather; renderWeather(data.weather); }
             }
+
+            clockState.serverIdle = !!(data.idle && data.idle.ok);
+            clockState.attention = data.attention || {};
+            tickClock();
         })
         .catch(err => {
             statusFailCount++;
+            // Flying blind: the clock's mic pill can't be trusted, so don't
+            // show it. The board has the "connection lost" banner.
+            clockState.serverIdle = false;
+            tickClock();
             if (statusFailCount >= 3) {
                 document.getElementById('connBanner').style.display = 'block';
             }
@@ -587,6 +649,129 @@ function mergeAttention(realState) {
     updateAttention(merged);
 }
 
+// --- Idle clock ---
+// When nothing on the board needs looking at, and nobody is around to look,
+// the board is replaced by a clock. It is a layout, not a screensaver: the
+// mic state, unread counts and next meeting stay on it, and it gives way the
+// instant any of the conditions below stops holding.
+//
+// The clock may show only when ALL of:
+//   - the Mac says so (idle.lua): not on a call, no camera, no PTT hold, no
+//     urgent badge, and the Mac itself untouched for a few minutes or locked;
+//   - this tablet hasn't been touched for CLOCK_TOUCH_IDLE_MS;
+//   - no meeting is in progress or starting within CLOCK_MEETING_LEAD_MS;
+//   - no modal is open, and the last status poll succeeded.
+//
+// Add ?clock=1 to the URL to preview it: that skips the Mac's verdict and
+// shortens the touch timeout to 5 seconds.
+const CLOCK_PREVIEW = /[?&]clock=1\b/.test(location.search);
+const CLOCK_TOUCH_IDLE_MS = CLOCK_PREVIEW ? 5000 : 3 * 60 * 1000;
+const CLOCK_MEETING_LEAD_MS = 10 * 60 * 1000;
+// The whole block wanders to a new spot this often. This tablet's panel is an
+// LCD, which doesn't burn in the way OLED does, but static high-contrast
+// content can still leave temporary image retention -- and moving is free.
+const CLOCK_DRIFT_MS = 60 * 1000;
+const CLOCK_MARGIN_PX = 32;
+
+function clockMeetingSoon() {
+    const up = slowData.nextUp;
+    if (!up || !up.available || !up.start || !up.end) return false;
+    const now = Date.now();
+    const start = new Date(up.start).getTime();
+    const end = new Date(up.end).getTime();
+    return now >= start - CLOCK_MEETING_LEAD_MS && now < end;
+}
+
+function clockShouldShow() {
+    if (!CLOCK_PREVIEW && !clockState.serverIdle) return false;
+    if (statusFailCount > 0) return false;
+    if (Date.now() - clockState.lastTouchAt < CLOCK_TOUCH_IDLE_MS) return false;
+    if (clockMeetingSoon()) return false;
+    if (document.querySelector('.modal-overlay.active')) return false;
+    const talk = document.getElementById('talkBtn');
+    if (talk && talk.classList.contains('pushed')) return false;
+    return true;
+}
+
+// jump: place it without the glide (used when the clock first appears, so it
+// doesn't spend its first seconds sliding in from wherever it was last).
+function driftClock(jump) {
+    const face = document.getElementById('clockFace');
+    const block = document.getElementById('clockBlock');
+    if (jump) {
+        block.style.transition = 'none';
+        setTimeout(() => { block.style.transition = ''; }, 50);
+    }
+    const maxX = Math.max(0, face.clientWidth - block.offsetWidth - 2 * CLOCK_MARGIN_PX);
+    const maxY = Math.max(0, face.clientHeight - block.offsetHeight - 2 * CLOCK_MARGIN_PX);
+    const x = CLOCK_MARGIN_PX + Math.random() * maxX;
+    const y = CLOCK_MARGIN_PX + Math.random() * maxY;
+    block.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+    clockState.lastDriftAt = Date.now();
+}
+
+function renderClock() {
+    const now = new Date();
+    document.getElementById('clockTime').textContent =
+        now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    document.getElementById('clockDate').textContent =
+        now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+
+    const mic = document.getElementById('clockMic');
+    mic.textContent = clockState.micMuted ? 'MIC MUTED' : 'MIC LIVE';
+    mic.className = 'clock-pill ' + (clockState.micMuted ? 'muted' : 'live');
+
+    // Urgent badges keep the clock away altogether, so whatever is counted
+    // here is the amber, can-wait kind.
+    let unread = 0;
+    for (const id in clockState.attention) {
+        const a = clockState.attention[id];
+        if (a && a.count > 0 && (a.severity === 'attention' || a.severity === 'urgent')) unread += a.count;
+    }
+    document.getElementById('clockUnread').textContent = unread > 0 ? unread + ' unread' : '';
+
+    const next = document.getElementById('clockNext');
+    const up = slowData.nextUp;
+    if (up && up.available && up.start) {
+        const start = new Date(up.start);
+        const mins = Math.max(0, Math.round((start - now) / 60000));
+        let when;
+        if (mins >= 1440) when = start.toLocaleDateString([], { weekday: 'short' });
+        else if (mins >= 60) when = 'in ' + Math.floor(mins / 60) + ' hr ' + (mins % 60) + ' min';
+        else when = 'in ' + mins + ' min';
+        next.textContent = (up.title || 'Untitled') + '  ·  ' +
+            start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '  ·  ' + when;
+    } else {
+        next.textContent = '';
+    }
+}
+
+function tickClock() {
+    const face = document.getElementById('clockFace');
+    if (!face) return;
+    const want = clockShouldShow();
+    if (want && !clockState.showing) {
+        clockState.showing = true;
+        renderClock();
+        face.classList.add('active');
+        driftClock(true);
+    } else if (!want && clockState.showing) {
+        clockState.showing = false;
+        face.classList.remove('active');
+    } else if (want) {
+        renderClock();
+        if (Date.now() - clockState.lastDriftAt >= CLOCK_DRIFT_MS) driftClock();
+    }
+}
+
+// Any touch means someone is here: note it, and if the clock is up, take it
+// down. The clock covers the whole board, so the tap that wakes it lands on
+// the clock and can't press a button underneath by accident.
+document.addEventListener('pointerdown', () => {
+    clockState.lastTouchAt = Date.now();
+    if (clockState.showing) tickClock();
+}, true);
+
 // One poll loop on a tick counter. Two separate intervals (1s and 10s)
 // collided every tenth second and fired two simultaneous requests for
 // the same endpoint; a single loop can't overlap with itself.
@@ -598,6 +783,7 @@ setInterval(() => {
     // anything, and browsers throttle its timers anyway -- so skip the
     // request rather than queueing work that lands stale.
     if (document.hidden) return;
+    tickClock(); // keeps the clock's time and conditions current between polls
     statusTick++;
     updateStatus(statusTick % 10 === 0);
 }, 1000);

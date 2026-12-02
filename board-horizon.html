@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en" data-board="horizon">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Horizon|slab clock and timeline">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#06080D">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons Horizon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=IBM+Plex+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Horizon.
+   The day is a strip chart that slides under a fixed "now" line, and the
+   clock is a slab of condensed numerals. Markup, CSS and the drawing code
+   live here; everything that talks to the Mac is in board-core.js.
+   No blur, no layout animation: the target is an old Fire HD 8. */
+:root {
+    --bg: #06080d;
+    --panel: #0c1017;
+    --panel-hi: #141a24;
+    --line: #1b2330;
+    --line-hi: #2b3647;
+    --text: #eef2f6;
+    --dim: #7d8a9a;
+    --faint: #465263;
+    --lime: #c8ff2e;
+    --lime-dim: rgba(200, 255, 46, 0.12);
+    --red: #ff3d4a;
+    --red-dim: rgba(255, 61, 74, 0.16);
+    --amber: #ffb000;
+    --slab: 'Big Shoulders Display', 'Avenir Next Condensed', 'Arial Narrow', sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    --gap: 12px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); }
+body { color: var(--text); font-family: var(--mono); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.label { font-size: 11px; font-weight: 700; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; }
+
+.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 23vh 26vh; gap: var(--gap); }
+
+/* ---- top bar: becomes the ON AIR strip when the mic is live ---- */
+.bar { display: flex; align-items: center; gap: 18px; margin: 0 -14px; padding: 0 14px; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; border-bottom: 1px solid var(--line); transition: background 0.12s; }
+.bar .mark { color: var(--lime); }
+.bar .spacer { flex: 1; }
+.bar .air { display: none; align-items: center; gap: 10px; color: #fff; letter-spacing: 0.3em; }
+.bar .air .dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; animation: blink 1.2s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }
+.link { display: flex; align-items: center; gap: 8px; }
+.link .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lime); }
+body.lost .link { color: var(--red); }
+body.lost .link .dot { background: var(--red); }
+body.live .bar { background: var(--red); border-bottom-color: var(--red); color: rgba(255, 255, 255, 0.85); }
+body.live .bar .mark { color: #fff; }
+body.live .bar .air { display: flex; }
+body.live .link .dot { background: #fff; }
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 3px var(--red); opacity: 0; transition: opacity 0.12s; }
+body.live .frame { opacity: 1; }
+
+/* ---- hero: slab clock, what's happening, signals + player ---- */
+.hero { display: grid; grid-template-columns: auto minmax(0, 1fr) 23.5vw; gap: 26px; min-height: 0; align-items: stretch; }
+.clock { display: flex; align-items: center; }
+.clock .hm { font-family: var(--slab); font-weight: 800; font-size: 36vh; line-height: 0.8; letter-spacing: -0.01em; }
+.clock .side { align-self: flex-end; margin: 0 0 3vh 10px; }
+.clock .ss { font-size: 4vh; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+.clock .ap { font-size: 1.8vh; font-weight: 700; letter-spacing: 0.2em; color: var(--faint); }
+
+.status { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding-left: 26px; border-left: 1px solid var(--line); }
+.status .count { font-size: 9.5vh; font-weight: 700; line-height: 1.05; color: var(--lime); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; white-space: nowrap; }
+.status .count.closing { color: var(--red); }
+/* "16h 45m" is wider than "45:00"; the column is narrow on the Fire (961x601) */
+.status .count.long { font-size: 7.2vh; line-height: 1.38; }
+.status .title { margin-top: 0.6vh; font-family: var(--slab); font-weight: 600; font-size: 4.6vh; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.01em; }
+.meter { display: flex; gap: 3px; margin-top: 1.8vh; height: 1.6vh; }
+.meter s { flex: 1; background: var(--line-hi); }
+.meter s.on { background: var(--lime); }
+.meter.closing s.on { background: var(--red); }
+.status .then { margin-top: 1.6vh; font-size: 1.7vh; font-weight: 500; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status .then b { color: var(--text); font-weight: 700; }
+
+.right { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; min-height: 0; padding: 10px 0 0; }
+.signals { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sig { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 6.4vh; padding: 0 10px; border: 1px solid var(--line); background: var(--panel); min-width: 0; }
+.sig:active { background: var(--panel-hi); }
+.sig b { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: var(--faint); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sig .c { font-family: var(--slab); font-weight: 800; font-size: 4.2vh; line-height: 1; color: var(--faint); }
+.sig .c:empty::before { content: '\00B7'; }
+.sig.attention { border-color: var(--amber); }
+.sig.attention b { color: var(--text); }
+.sig.attention .c { color: var(--amber); }
+.sig.urgent { border-color: var(--red); background: var(--red-dim); }
+.sig.urgent b { color: var(--text); }
+.sig.urgent .c { color: var(--red); }
+
+.player { position: relative; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid var(--line); background: var(--panel); padding: 10px; overflow: hidden; min-height: 0; }
+.player .art { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background-size: cover; background-position: center; opacity: 0.22; }
+.player > * { position: relative; }
+.player .tt { min-width: 0; }
+.player .tt b { display: block; font-family: var(--slab); font-weight: 600; font-size: 3vh; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .tt span { display: block; font-size: 1.6vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .trk { height: 2px; background: var(--line-hi); }
+.player .fill { height: 100%; width: 0; background: var(--lime); transition: width 1s linear; }
+.transport { display: flex; justify-content: space-between; align-items: center; }
+.transport button { width: 5.6vh; height: 5.6vh; font-size: 2.8vh; color: var(--dim); display: flex; align-items: center; justify-content: center; }
+.transport button:active, .transport button.on { color: var(--lime); }
+.transport .play { color: var(--text); font-size: 3.6vh; }
+
+/* ---- horizon: the day slides right-to-left under a fixed now line ---- */
+.horizon { position: relative; border: 1px solid var(--line); background: var(--panel); overflow: hidden; min-height: 0; }
+.horizon .past { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, 0.42); z-index: 2; pointer-events: none; }
+.horizon .nowline { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); z-index: 3; pointer-events: none; }
+.horizon .nowline::before { content: 'NOW'; position: absolute; top: 3px; left: 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: var(--text); }
+.hr { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.hr span { position: absolute; top: 3px; left: 6px; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: var(--faint); white-space: nowrap; }
+.hr.half { top: 22px; background: none; border-left: 1px dashed var(--line); }
+.lanes { position: absolute; top: 22px; right: 0; bottom: 6px; left: 0; }
+.ev { position: absolute; padding: 2px; }
+.ev > div { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 10px; background: var(--panel-hi); border-left: 4px solid var(--line-hi); overflow: hidden; min-width: 0; }
+.ev .n { font-family: var(--slab); font-weight: 600; font-size: 2.9vh; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev .t { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
+.ev.tight .n { font-size: 2.3vh; }
+.ev.meeting > div { border-left-color: var(--dim); }
+.ev.next > div { border-left-color: var(--lime); box-shadow: inset 0 0 0 1px var(--lime); }
+.ev.next .t { color: var(--lime); }
+.ev.now > div { background: var(--lime); border-left-color: var(--lime); color: #0a1000; }
+.ev.now .t { color: rgba(10, 16, 0, 0.7); }
+.ev .go { display: inline-block; margin-right: 6px; padding: 0 6px; background: #0a1000; color: var(--lime); letter-spacing: 0.16em; }
+.ev.next .go { background: var(--lime); color: #0a1000; }
+.horizon .clear { position: absolute; right: 16px; bottom: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.2em; color: var(--faint); }
+
+/* ---- control deck: same positions in every design ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 250px; gap: var(--gap); min-height: 0; }
+.key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8vh; border: 2px solid var(--line-hi); background: var(--panel); transition: transform 0.06s; overflow: hidden; }
+.key:active { transform: scale(0.985); }
+.key i { font-size: 7.5vh; color: var(--dim); }
+.key .name { font-family: var(--slab); font-weight: 800; font-size: 4.6vh; letter-spacing: 0.06em; line-height: 1; }
+.key .hint { font-size: 11px; font-weight: 700; letter-spacing: 0.2em; color: var(--faint); text-transform: uppercase; }
+.key.hot { background: var(--red); border-color: var(--red); color: #fff; }
+.key.hot i, .key.hot .hint { color: rgba(255, 255, 255, 0.85); }
+#mic.safe { border-color: rgba(200, 255, 46, 0.4); }
+#mic.safe i, #mic.safe .hint { color: var(--lime); }
+#talk { border-style: dashed; }
+#talk.hot { border-style: solid; transform: scale(0.985); }
+
+.aux { display: grid; grid-template-rows: 1.25fr 1fr 1fr; gap: 8px; min-height: 0; }
+.aux button { border: 1px solid var(--line); background: var(--panel); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--dim); text-transform: uppercase; min-width: 0; }
+.aux button:active { background: var(--panel-hi); color: var(--text); }
+.aux button i { font-size: 2.6vh; }
+.vol { display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 8px; }
+.vol .lvl { flex-direction: column; gap: 6px !important; }
+.segs { display: flex; gap: 3px; }
+.segs s { width: 6px; height: 14px; background: var(--line-hi); }
+.segs s.on { background: var(--text); }
+.vol .lvl.off { color: var(--red); border-color: var(--red); }
+.vol .lvl.off .segs s.on { background: var(--red); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.aux .out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- playlist sheet ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(4, 6, 8, 0.88); display: none; align-items: center; justify-content: center; }
+.sheet.open { display: flex; }
+.sheet .box { max-height: 88vh; overflow-y: auto; }
+.sheet .pl.sub { padding-left: 44px; }
+.sheet .box { width: 520px; max-width: 90vw; background: var(--panel); border: 1px solid var(--line-hi); padding: 16px; }
+.sheet .box .label { margin-bottom: 10px; }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 8vh; padding: 0 14px; border-top: 1px solid var(--line); font-family: var(--slab); font-weight: 600; font-size: 3.4vh; }
+.sheet .pl:active, .sheet .pl.cur { background: var(--lime-dim); color: var(--lime); }
+/* the wordmark opens the design switcher (board-core.js) */
+.bar .mark { align-self: stretch; display: flex; align-items: center; padding-right: 10px; cursor: pointer; }
+.bar .mark::after { content: '\25BE'; margin-left: 6px; opacity: 0.6; }
+.sheet .pl small { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; margin-left: 10px; }
+
+</style>
+</head>
+<body>
+<div class="frame"></div>
+
+<div class="deck">
+    <header class="bar">
+        <span class="mark">GEEKSPOONS</span>
+        <span id="date"></span>
+        <span id="wx"></span>
+        <span class="spacer"></span>
+        <span class="air"><span class="dot"></span>ON AIR</span>
+        <span class="spacer"></span>
+        <span id="batt"></span>
+        <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
+    </header>
+
+    <main class="hero">
+        <div class="clock">
+            <span class="hm" id="hm">--:--</span>
+            <span class="side"><div class="ss" id="ss"></div><div class="ap" id="ap"></div></span>
+        </div>
+        <div class="status">
+            <div class="label" id="kicker"></div>
+            <div class="count" id="count"></div>
+            <div class="title" id="title"></div>
+            <div class="meter" id="meter"></div>
+            <div class="then" id="then"></div>
+        </div>
+        <div class="right">
+            <div class="signals">
+                <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><b>Outlook</b><span class="c"></span></button>
+                <button class="sig" data-sig="teams" data-act="app_teams"><b>Teams</b><span class="c"></span></button>
+                <button class="sig" data-sig="slack" data-act="app_slack"><b>Slack</b><span class="c"></span></button>
+                <button class="sig" data-sig="messages" data-act="app_messages"><b>Messages</b><span class="c"></span></button>
+            </div>
+            <div class="player">
+                <div class="art" id="art"></div>
+                <div class="tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
+                <div class="trk"><div class="fill" id="fill"></div></div>
+                <div class="transport">
+                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
+                    <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+                    <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+                    <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <section class="horizon" id="horizon"></section>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
+        <div class="aux">
+            <div class="vol">
+                <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
+                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
+                <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
+            </div>
+            <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
+            <div class="pair">
+                <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
+                <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
+
+// ---------------------------------------------------------------- clock + status
+const METER_SEGS = 30;
+$('meter').innerHTML = new Array(METER_SEGS + 1).join('<s></s>');
+
+function renderClock(now) {
+    B.setText('hm', B.hm(now));
+    B.setText('ss', pad(now.getSeconds()));
+    B.setText('ap', now.getHours() < 12 ? 'AM' : 'PM');
+
+    const ag = B.agenda(now), cur = ag.cur, nxt = ag.nxt;
+    let then = '';
+    if (cur) {
+        B.setText('kicker', 'In meeting · ends in');
+        B.setText('count', B.countdown(ag.left));
+        B.setText('title', cur.title || 'Untitled');
+        if (nxt) then = 'THEN <b>' + B.tf(new Date(nxt.start)) + '</b> ' + esc(nxt.title || 'Untitled');
+    } else if (nxt) {
+        const s = new Date(nxt.start);
+        B.setText('kicker', 'Free · next in');
+        B.setText('count', B.countdown(ag.until));
+        B.setText('title', nxt.title || 'Untitled');
+        then = 'STARTS <b>' + (s.toDateString() === now.toDateString() ? '' : esc(s.toLocaleDateString([], { weekday: 'short' })) + ' ') + B.tf(s) + '</b>';
+    } else {
+        B.setText('kicker', 'Calendar');
+        B.setText('count', 'CLEAR');
+        B.setText('title', 'Nothing scheduled');
+    }
+    $('count').className = 'count' + (ag.closing ? ' closing' : '') + ($('count').textContent.length > 5 ? ' long' : '');
+    B.setHTML($('then'), then);
+    const lit = Math.round(ag.frac * METER_SEGS);
+    const m = $('meter');
+    if (m._lit !== lit) { m._lit = lit; m.querySelectorAll('s').forEach((s, i) => s.classList.toggle('on', i < lit)); }
+    m.className = 'meter' + (ag.closing ? ' closing' : '');
+}
+
+// ---------------------------------------------------------------- horizon
+// A strip chart of the day. The window runs from 30 minutes ago to 4h30m
+// ahead and "now" stays pinned, so the meetings do the moving. Overlapping
+// meetings stack into lanes instead of hiding each other.
+const BACK_MS = 30 * 60e3, SPAN_MS = 5 * 3600e3;
+function renderHorizon(date) {
+    const el = $('horizon'), W = el.clientWidth, now = date.getTime();
+    if (!W) return;
+    const start = now - BACK_MS, end = start + SPAN_MS;
+    const x = (t) => Math.round((t - start) / SPAN_MS * W);
+    let html = '<div class="past" style="width:' + x(now) + 'px"></div><div class="nowline" style="left:' + x(now) + 'px"></div>';
+
+    const first = new Date(start); first.setMinutes(0, 0, 0);
+    for (let t = first.getTime(); t < end; t += 1800e3) {
+        if (t <= start) continue;
+        const d = new Date(t), half = d.getMinutes() !== 0;
+        let h = d.getHours() % 12; if (h === 0) h = 12;
+        // Skip the label that would sit under the NOW tag.
+        const label = half || Math.abs(x(t) - x(now)) < 44 ? '' : '<span>' + h + (d.getHours() < 12 ? ' AM' : ' PM') + '</span>';
+        html += '<div class="hr' + (half ? ' half' : '') + '" style="left:' + x(t) + 'px">' + label + '</div>';
+    }
+
+    const evs = B.timed().filter(e => new Date(e.end).getTime() > start && new Date(e.start).getTime() < end);
+    const cur = evs.find(e => new Date(e.start).getTime() <= now && now < new Date(e.end).getTime());
+    const nxt = evs.find(e => new Date(e.start).getTime() > now);
+    const laneEnds = [];
+    const placed = evs.map(e => {
+        const s = new Date(e.start).getTime(), en = new Date(e.end).getTime();
+        let lane = laneEnds.findIndex(le => le <= s);
+        if (lane < 0) lane = laneEnds.length;
+        laneEnds[lane] = en;
+        return { e, s, en, lane };
+    });
+    const n = Math.max(1, laneEnds.length);
+    let blocks = '';
+    placed.forEach(p => {
+        const left = Math.max(x(p.s), -8), right = Math.min(x(p.en), W + 8);
+        const join = B.joinable(p.e, date);
+        const cls = (p.e === cur ? ' now' : p.e === nxt ? ' next' : p.e.meeting ? ' meeting' : '') + (n > 2 ? ' tight' : '');
+        blocks += '<div class="ev' + cls + '"' + (join ? ' data-join="' + esc(p.e.joinURL) + '"' : '') +
+            ' style="left:' + left + 'px;width:' + (right - left) + 'px;top:' + (p.lane * 100 / n).toFixed(2) + '%;height:' + (100 / n).toFixed(2) + '%"><div>' +
+            '<span class="n">' + esc(p.e.title || 'Untitled') + '</span>' +
+            '<span class="t">' + (join ? '<span class="go">JOIN</span>' : '') + B.tf(new Date(p.s)) + '–' + B.tf(new Date(p.en)) + '</span></div></div>';
+    });
+    html += '<div class="lanes">' + blocks + '</div>';
+    if (!evs.some(e => new Date(e.end).getTime() > now)) html += '<div class="clear">NOTHING IN THE NEXT 4 HOURS</div>';
+    B.setHTML(el, html);
+}
+
+B.render = (now) => { renderClock(now); renderHorizon(now); };
+B.start();
+</script>
+</body>
+</html>

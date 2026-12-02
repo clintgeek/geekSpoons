@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en" data-board="wasteland">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Wasteland|wrist computer, post-atomic">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#050902">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons Wasteland</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Wasteland.
+   An atomic-age wrist computer: one warm-green phosphor on near-black, thick
+   rounded line work, a curved-glass screen faked with one radial gradient and
+   a static scanline overlay. Three "tabs" -- STAT, DATA, RADIO -- are all open
+   at once as panels; they are headings, not navigation, so nothing hides.
+     STAT   the clock, an operator figure whose pose follows your state, and
+            condition gauges: meeting time left, rest of day booked,
+            meetings left today.
+     DATA   the quest log: the meeting in focus, then the queue.
+     RADIO  Spotify as a station readout, unread counts as signals.
+   Green is everything; red is the mic being live and urgent unread, nothing
+   else. When the mic is live the bar, the screen bezel, the tab rules and the
+   operator all turn red.
+   Sizes are in vw / vh: the Fire lays the page out at 961x601. Only hairlines,
+   the 36px bar and the smallest text are px. No blur, no animation beyond the
+   ON AIR blink and the 0.3s glitch. Everything that talks to the Mac is in
+   board-core.js. */
+:root {
+    --bg: #050902;
+    --screen: #0a1305;
+    --panel: #0f1c08;
+    --panel-hi: #1a2e0e;
+    --fg: #b4ff5a;
+    --mid: #7fbf3c;
+    --dim: #4f7d27;
+    --faint: #24401a;
+    --ink: #071003;
+    --glow: rgba(180, 255, 90, 0.08);
+    --red: #ff3b35;
+    --disp: 'Big Shoulders Display', 'Avenir Next Condensed', 'Arial Narrow', sans-serif;
+    --mono: 'Space Mono', ui-monospace, Menlo, monospace;
+    --gap: 1.6vh;
+    --rule: var(--dim);
+}
+body.live { --rule: var(--red); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); }
+body { color: var(--fg); font-family: var(--disp); font-weight: 800; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: inherit; }
+.label, .micro { font-family: var(--mono); font-size: 11px; font-weight: 400; letter-spacing: 0.1em; color: var(--mid); text-transform: uppercase; white-space: nowrap; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* static overlays: scanlines, and the red ring while the mic is live */
+.scan { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.22) 3px); }
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 4px var(--red); opacity: 0; }
+body.live .frame { opacity: 1; }
+
+.deck { height: 100%; padding: 0 14px 12px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 23.5vh; gap: var(--gap); }
+
+/* ---- top bar ---- */
+.bar { display: flex; align-items: center; gap: 1.4vw; min-width: 0; margin: 0 -14px; padding: 0 14px; font-family: var(--mono); font-size: 12px; font-weight: 400; letter-spacing: 0.08em; color: var(--mid); text-transform: uppercase; white-space: nowrap; border-bottom: 2px solid var(--faint); }
+.bar .mark { flex: none; display: flex; align-items: center; height: 26px; padding: 0 1.2vw; border: 2px solid var(--fg); border-radius: 13px; color: var(--fg); font-family: var(--disp); font-size: 14px; font-weight: 900; letter-spacing: 0.18em; cursor: pointer; }
+.bar .mark::after { content: '\25BE'; margin-left: 6px; }
+.bar #date { flex: none; color: var(--fg); }
+.bar #wx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar .spacer { flex: 1; }
+.bar .air { display: none; flex: none; align-items: center; gap: 8px; font-family: var(--disp); font-size: 14px; font-weight: 900; letter-spacing: 0.24em; }
+.bar .air .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ink); animation: blink 1.2s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }
+.bar #batt { flex: none; }
+.link { flex: none; display: flex; align-items: center; gap: 7px; }
+.link .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--fg); }
+body.live .bar { background: var(--red); color: var(--ink); border-bottom-color: var(--red); }
+body.live .bar .mark { border-color: var(--ink); color: var(--ink); }
+body.live .bar #date { color: var(--ink); }
+body.live .bar .air { display: flex; }
+body.live .link .dot { background: var(--ink); }
+body.lost .link { padding: 2px 8px; background: var(--fg); color: var(--ink); }
+body.lost .link .dot { background: none; border: 2px solid var(--ink); }
+
+/* ---- the screen: a rounded bezel with three open tabs ---- */
+.screen { position: relative; display: grid; grid-template-columns: 29vw minmax(0, 1fr) 23vw; min-height: 0; min-width: 0; border: 3px solid var(--rule); border-radius: 2.6vh; background: radial-gradient(ellipse at 50% 45%, #10200a 0%, var(--screen) 55%, #030601 100%); overflow: hidden; }
+.pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 0 1.2vw 1.4vh; }
+.pane + .pane { border-left: 2px dashed var(--faint); }
+.tab { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 1vw; height: 5.6vh; margin: 0 -1.2vw 1.2vh; padding: 0 1.2vw; border-bottom: 3px solid var(--rule); }
+.tab b { position: relative; bottom: -3px; padding: 0.3vh 1.1vw 0; border: 3px solid var(--rule); border-bottom: 0; border-radius: 1.2vh 1.2vh 0 0; background: var(--screen); font-size: 3.4vh; font-weight: 900; line-height: 1.15; letter-spacing: 0.2em; }
+.tab span { padding-bottom: 0.6vh; }
+
+/* ---- STAT ---- */
+.stat { justify-content: space-between; }
+.clock { display: flex; align-items: flex-start; gap: 1vw; min-width: 0; overflow: hidden; }
+.clock .hm { font-size: 13vh; font-weight: 900; line-height: 0.82; letter-spacing: 0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.clock .side { display: flex; flex-direction: column; gap: 0.6vh; padding-top: 0.4vh; }
+.clock .ss { font-size: 4.4vh; font-weight: 800; line-height: 0.9; color: var(--mid); font-variant-numeric: tabular-nums; }
+.clock .ap { align-self: flex-start; padding: 0.2vh 0.6vw 0; border: 2px solid var(--fg); border-radius: 0.8vh; font-size: 2.6vh; font-weight: 900; line-height: 1.1; letter-spacing: 0.1em; }
+
+.who { display: flex; align-items: center; gap: 1.2vw; min-width: 0; }
+.fig { flex: none; width: 10.5vh; height: 12.5vh; padding: 0.4vh; border: 3px solid var(--fg); border-radius: 50% 50% 1.6vh 1.6vh; color: var(--fg); }
+.fig svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.fig .p { display: none; }
+.fig[data-pose="free"] .p-free, .fig[data-pose="busy"] .p-busy, .fig[data-pose="live"] .p-live, .fig[data-pose="busy"] .p-head, .fig[data-pose="live"] .p-head { display: inline; }
+body.live .fig { color: var(--red); border-color: var(--red); }
+.who .st { flex: 1; min-width: 0; }
+.who .st b { display: block; font-size: 4.6vh; font-weight: 900; line-height: 1; letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who .st span { display: block; margin-top: 0.5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.live .who .st b { color: var(--red); }
+
+.gauges { display: flex; flex-direction: column; gap: 1.2vh; }
+.g .gl { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8vw; min-width: 0; margin-bottom: 0.4vh; }
+.g .gl .micro { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.g .gl b { flex: none; font-size: 3vh; font-weight: 900; line-height: 1; letter-spacing: 0.04em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bar10 { position: relative; height: 2.6vh; border: 2px solid var(--fg); border-radius: 0.6vh; padding: 2px; }
+.bar10 .gf { height: 100%; width: 0; background: var(--fg); }
+.bar10::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 3px), var(--screen) calc(10% - 3px), var(--screen) 10%); pointer-events: none; }
+.g.warn .bar10 { border-style: dashed; }
+.g.warn .gl b { padding: 0 0.4vw; background: var(--fg); color: var(--ink); }
+.pips { display: flex; gap: 0.5vw; height: 2.6vh; }
+.pips i { flex: 1; border: 2px solid var(--dim); border-radius: 0.5vh; }
+.pips i.on { background: var(--fg); border-color: var(--fg); }
+
+/* ---- DATA: the quest log ---- */
+.quest { flex: none; padding: 1vh 1vw 1.2vh; border: 3px solid var(--fg); border-radius: 1.6vh; background: var(--glow); min-width: 0; }
+.qhead { display: flex; align-items: center; gap: 0.8vw; min-width: 0; }
+.sel { flex: none; width: 1.9vh; height: 1.9vh; background: var(--fg); }
+.sel.o { background: none; border: 2px solid var(--dim); }
+.qhead .qs { flex: none; font-size: 2.6vh; font-weight: 900; letter-spacing: 0.16em; }
+.qhead .micro { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.qtitle { margin-top: 0.6vh; font-size: 4.8vh; font-weight: 800; line-height: 1.05; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 1vw; margin-top: 0.6vh; }
+.qcd { min-width: 0; overflow: hidden; }
+.qcd b { display: block; font-size: 9vh; font-weight: 900; line-height: 0.86; letter-spacing: 0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.join { display: flex; align-items: center; gap: 0.6vw; height: 7vh; padding: 0 1.6vw; border-radius: 3.5vh; background: var(--fg); color: var(--ink); font-size: 3.6vh; font-weight: 900; letter-spacing: 0.16em; }
+.join:active { background: var(--mid); }
+.join i { font-size: 3vh; }
+
+.qlist { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); margin-top: 1vh; }
+.q { display: grid; grid-template-columns: auto 8.4vw minmax(0, 1fr) auto; align-items: center; gap: 0.9vw; min-height: 0; min-width: 0; border-bottom: 2px dotted var(--faint); }
+.q .w { font-family: var(--mono); font-size: 2.1vh; font-weight: 700; color: var(--mid); white-space: nowrap; overflow: hidden; }
+.q .t { font-size: 3.1vh; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q .d { font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap; }
+.qlist .none { align-self: center; font-family: var(--mono); font-size: 2.1vh; color: var(--dim); letter-spacing: 0.1em; }
+
+/* ---- RADIO: station and signals ---- */
+.radio { justify-content: space-between; }
+.station { display: flex; flex-direction: column; gap: 0.8vh; min-width: 0; }
+.station .sub2 { display: flex; justify-content: space-between; gap: 0.6vw; }
+.tt { min-width: 0; cursor: pointer; }
+.tt b { display: block; font-size: 3.4vh; font-weight: 900; line-height: 1.1; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt span { display: block; font-family: var(--mono); font-size: 1.9vh; font-weight: 400; color: var(--mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a tuning dial: ticks, and the needle rides the track position */
+.dial { position: relative; height: 3.2vh; border-bottom: 3px solid var(--fg); background: repeating-linear-gradient(90deg, var(--dim) 0, var(--dim) 2px, transparent 2px, transparent 12.5%) bottom left / 100% 55% no-repeat, repeating-linear-gradient(90deg, var(--faint) 0, var(--faint) 1px, transparent 1px, transparent 3.125%) bottom left / 100% 30% no-repeat; }
+.dial .fill { position: relative; height: 100%; width: 0; }
+.dial .fill::after { content: ''; position: absolute; top: -0.4vh; bottom: 0; right: -2px; width: 4px; border-radius: 2px; background: var(--fg); }
+.transport { display: flex; justify-content: space-between; align-items: center; }
+.transport button { width: 5.6vh; height: 5.6vh; border-radius: 50%; font-size: 2.7vh; color: var(--mid); display: flex; align-items: center; justify-content: center; }
+.transport button:active, .transport button.on { color: var(--fg); background: var(--panel-hi); }
+.transport .play { border: 3px solid var(--fg); color: var(--fg); font-size: 3vh; }
+
+.sigs { display: flex; flex-direction: column; gap: 0.6vh; min-width: 0; }
+.sig { display: flex; align-items: center; gap: 0.6vw; width: 100%; height: 5vh; padding: 0 0.4vw 0 0.6vw; border: 2px solid var(--faint); border-radius: 0.8vh; color: var(--dim); min-width: 0; }
+.sig:active { background: var(--panel-hi); }
+.sig b { flex: none; font-size: 2.9vh; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.sig .lead { flex: 1; min-width: 0; height: 0; border-bottom: 2px dotted var(--faint); }
+.sig .c { flex: none; min-width: 3.4vw; height: 3.6vh; padding: 0 0.5vw; display: flex; align-items: center; justify-content: center; border-radius: 0.6vh; font-size: 3vh; font-weight: 900; line-height: 1; }
+.sig .c:empty::before { content: '0'; color: var(--faint); }
+.sig.attention { border-color: var(--fg); color: var(--fg); }
+.sig.attention .lead { border-color: var(--dim); }
+.sig.attention .c { background: var(--fg); color: var(--ink); }
+.sig.urgent { border-color: var(--red); color: var(--fg); }
+.sig.urgent .lead { border-color: var(--red); }
+.sig.urgent .c { background: var(--red); color: #fff; }
+.sig.loading .c { color: var(--dim); }
+
+/* ---- link lost: the screen goes to static ---- */
+.lostband { position: absolute; z-index: 5; left: 0; right: 0; top: 42%; display: none; align-items: center; justify-content: center; height: 9vh; border-top: 3px solid var(--fg); border-bottom: 3px solid var(--fg); background: var(--ink); font-size: 4.4vh; font-weight: 900; letter-spacing: 0.3em; pointer-events: none; }
+body.lost .lostband { display: flex; }
+body.lost .pane { opacity: 0.4; }
+body.lost .screen { border-style: dashed; }
+
+/* incoming call: drops in a minute before a meeting starts (board-core.js) */
+.call { position: fixed; z-index: 30; top: calc(36px + 1.6vh + 5.6vh); left: calc(14px + 29vw + 3px); right: 17px; height: 15vh; display: flex; align-items: center; gap: 1.6vw; padding: 0 1.6vw; border: 3px solid var(--fg); border-radius: 1.6vh; background: var(--fg); color: var(--ink); transform: translateY(-400%); transition: transform 0.18s steps(4); }
+.call.on { transform: none; }
+.call .who2 { flex: 1; min-width: 0; }
+.call .who2 .micro { color: var(--ink); }
+.call .who2 b { display: block; margin-top: 0.4vh; font-size: 5.4vh; font-weight: 900; line-height: 1.05; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call .join { flex: none; background: var(--ink); color: var(--fg); }
+.call .x { flex: none; padding: 1.2vw 6px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; }
+
+/* glitch: a third of a second of rolled picture (board-core.js) */
+@keyframes jolt {
+    0% { transform: none; }
+    25% { transform: translate(0, -6px) skewX(-2deg); }
+    50% { transform: translate(5px, 3px); }
+    75% { transform: translate(-3px, -1px) skewX(1deg); }
+    100% { transform: none; }
+}
+body.glitch .screen, body.glitch .controls { animation: jolt 0.32s steps(1) 1; }
+body.glitch .clock .hm, body.glitch .qcd b { text-shadow: 7px 0 0 rgba(180, 255, 90, 0.45), -7px 0 0 rgba(255, 255, 255, 0.5); }
+.roll { position: fixed; z-index: 45; left: 0; right: 0; top: 38%; height: 7vh; display: none; pointer-events: none; background: rgba(180, 255, 90, 0.22); border-top: 2px solid var(--fg); }
+body.glitch .roll { display: block; }
+
+/* ---- control deck: same positions in every design ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 19.53vw; gap: 1.25vw; min-height: 0; }
+.key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4vh; min-width: 0; overflow: hidden; border: 3px solid var(--dim); border-radius: 2.4vh; background: var(--panel); color: var(--fg); transition: transform 0.06s; }
+.key:active { transform: scale(0.985); background: var(--panel-hi); }
+.key i { font-size: 6.4vh; color: var(--mid); }
+.key .name { font-size: 4.6vh; font-weight: 900; letter-spacing: 0.12em; line-height: 1; white-space: nowrap; }
+.key .hint { font-family: var(--mono); font-size: 12px; font-weight: 400; letter-spacing: 0.14em; color: var(--mid); text-transform: uppercase; white-space: nowrap; }
+#mic.safe { border-color: var(--fg); }
+#mic.safe i { color: var(--fg); }
+/* push to talk is the one solid key */
+#talk { border-color: var(--fg); background: var(--fg); color: var(--ink); }
+#talk i, #talk .hint { color: var(--ink); }
+.key.hot, #talk.hot { border-color: var(--red); background: var(--red); color: #fff; }
+.key.hot i, .key.hot .hint, #talk.hot i, #talk.hot .hint { color: rgba(255, 255, 255, 0.92); }
+#talk.hot { transform: scale(0.985); }
+
+.aux { display: grid; grid-template-rows: 1.25fr 1fr 1fr; gap: 0.8vw; min-height: 0; min-width: 0; }
+.aux button { display: flex; align-items: center; justify-content: center; gap: 0.6vw; min-width: 0; border: 2px solid var(--dim); border-radius: 1.2vh; background: var(--panel); font-size: 2.6vh; font-weight: 800; letter-spacing: 0.12em; color: var(--mid); text-transform: uppercase; }
+.aux button:active { background: var(--panel-hi); color: var(--fg); }
+.aux button i { font-size: 2.6vh; }
+.vol { display: grid; grid-template-columns: 4.2vw minmax(0, 1fr) 4.2vw; gap: 0.8vw; min-height: 0; }
+.vol .lvl { flex-direction: column; gap: 0.6vh !important; font-family: var(--mono) !important; font-size: 11px !important; font-weight: 400 !important; color: var(--fg) !important; }
+.segs { display: flex; gap: 2px; }
+.segs s { width: 0.42vw; min-width: 3px; height: 1.6vh; border-radius: 1px; background: var(--faint); }
+.segs s.on { background: var(--fg); }
+.vol .lvl.off { color: var(--mid) !important; border-style: dashed; }
+.vol .lvl.off .segs s.on { background: var(--dim); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8vw; min-height: 0; }
+.aux .out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- sheets: playlists and the design switcher (board-core.js) ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(3, 6, 1, 0.92); display: none; align-items: center; justify-content: center; }
+.sheet.open { display: flex; }
+.sheet .box { width: 44vw; max-width: 90vw; max-height: 86vh; overflow-y: auto; padding: 0 1.2vw 1.4vh; border: 3px solid var(--fg); border-radius: 2vh; background: var(--screen); }
+.sheet .box .label { margin: 0 -1.2vw 0.8vh; padding: 1.2vh 1.4vw; background: var(--fg); color: var(--ink); font-family: var(--disp); font-size: 3vh; font-weight: 900; letter-spacing: 0.2em; }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 8vh; padding: 0 1vw; border-bottom: 2px dotted var(--faint); font-size: 3.6vh; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet .pl::before { content: ''; display: inline-block; width: 1.6vh; height: 1.6vh; margin-right: 1vw; border: 2px solid var(--dim); vertical-align: 0.2vh; }
+.sheet .pl.sub { padding-left: 3.4vw; }
+.sheet .pl:active, .sheet .pl.cur { background: var(--fg); color: var(--ink); }
+.sheet .pl.cur::before, .sheet .pl:active::before { background: var(--ink); border-color: var(--ink); }
+.sheet .pl small { font-family: var(--mono); font-size: 11px; font-weight: 400; letter-spacing: 0.1em; color: var(--mid); margin-left: 0.8vw; }
+.sheet .pl.cur small, .sheet .pl:active small { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="frame"></div>
+<div class="scan"></div>
+<div class="roll"></div>
+<div class="call" id="call">
+    <div class="who2"><span class="micro" id="callWhen"></span><b id="callTitle"></b></div>
+    <button class="join" id="callJoin"><i class="ph-bold ph-phone-call"></i>JOIN</button>
+    <button class="x" id="callX">DISMISS</button>
+</div>
+
+<div class="deck">
+    <header class="bar">
+        <span class="mark">GEEKSPOONS</span>
+        <span id="date"></span>
+        <span id="wx"></span>
+        <span class="spacer"></span>
+        <span class="air"><span class="dot"></span>ON AIR // MIC LIVE</span>
+        <span class="spacer"></span>
+        <span id="batt"></span>
+        <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
+    </header>
+
+    <main class="screen">
+        <div class="lostband">NO SIGNAL</div>
+
+        <section class="pane stat">
+            <div class="tab"><b>STAT</b><span class="micro" id="statMeta"></span></div>
+            <div class="clock">
+                <div class="hm" id="hm">--:--</div>
+                <div class="side"><span class="ss" id="ss"></span><span class="ap" id="ap"></span></div>
+            </div>
+            <div class="who">
+                <div class="fig" id="fig" data-pose="free">
+                    <svg viewBox="0 0 100 120" aria-hidden="true">
+                        <!-- the operator: head, body, legs; arms and face by pose -->
+                        <circle cx="50" cy="28" r="16"/>
+                        <path d="M50 44 L50 82 M50 82 L35 112 M50 82 L65 112"/>
+                        <g class="p p-head"><path d="M31 30 A19 19 0 0 1 69 30" stroke-width="5"/><path d="M32 32 L40 44" stroke-width="5"/></g>
+                        <g class="p p-free">
+                            <path d="M50 58 L33 78 M50 58 L70 44 L74 24"/>
+                            <path d="M43 32 Q50 38 57 32" stroke-width="4"/>
+                            <path d="M44 24 L44 25 M56 24 L56 25" stroke-width="5"/>
+                        </g>
+                        <g class="p p-busy">
+                            <path d="M50 58 L34 70 L42 78 M50 58 L66 70 L58 78"/>
+                            <rect x="38" y="70" width="24" height="16" rx="2" stroke-width="5"/>
+                            <path d="M44 33 L56 33" stroke-width="4"/>
+                            <path d="M44 24 L44 25 M56 24 L56 25" stroke-width="5"/>
+                        </g>
+                        <g class="p p-live">
+                            <path d="M50 58 L30 40 M50 58 L70 40"/>
+                            <circle cx="50" cy="33" r="3.5" stroke-width="4"/>
+                            <path d="M44 23 L44 24 M56 23 L56 24" stroke-width="5"/>
+                            <path d="M78 18 Q86 28 78 38 M86 10 Q99 28 86 46" stroke-width="5"/>
+                        </g>
+                    </svg>
+                </div>
+                <div class="st"><b id="stName">AT EASE</b><span class="micro" id="stNote"></span></div>
+            </div>
+            <div class="gauges">
+                <div class="g" id="g1"><div class="gl"><span class="micro" id="g1l">MEETING TIME LEFT</span><b id="g1v">-</b></div><div class="bar10"><div class="gf" id="g1f"></div></div></div>
+                <div class="g" id="g2"><div class="gl"><span class="micro">REST OF DAY BOOKED</span><b id="g2v">-</b></div><div class="bar10"><div class="gf" id="g2f"></div></div></div>
+                <div class="g"><div class="gl"><span class="micro">MEETINGS LEFT TODAY</span><b id="g3v">-</b></div><div class="pips" id="pips"></div></div>
+            </div>
+        </section>
+
+        <section class="pane data">
+            <div class="tab"><b>DATA</b><span class="micro" id="dataMeta">QUEST LOG</span></div>
+            <div class="quest">
+                <div class="qhead"><i class="sel" id="qSel"></i><span class="qs" id="qState">NO QUESTS</span><span class="micro" id="qTime"></span></div>
+                <div class="qtitle" id="qTitle">Calendar clear</div>
+                <div class="qrow">
+                    <div class="qcd"><span class="micro" id="qKick"></span><b id="qCount">--</b></div>
+                    <div id="qJoin"></div>
+                </div>
+            </div>
+            <div class="qlist" id="qList"></div>
+        </section>
+
+        <section class="pane radio">
+            <div class="tab"><b>RADIO</b><span class="micro">RCV</span></div>
+            <div class="station">
+                <div class="sub2"><span class="micro">STATION</span><span class="micro">TAP TO TUNE</span></div>
+                <div class="tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
+                <div class="dial"><div class="fill" id="fill"></div></div>
+                <div class="transport">
+                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
+                    <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+                    <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+                    <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
+                </div>
+            </div>
+            <div class="sigs">
+                <span class="micro">SIGNALS</span>
+                <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><b>Outlook</b><i class="lead"></i><span class="c"></span></button>
+                <button class="sig" data-sig="teams" data-act="app_teams"><b>Teams</b><i class="lead"></i><span class="c"></span></button>
+                <button class="sig" data-sig="slack" data-act="app_slack"><b>Slack</b><i class="lead"></i><span class="c"></span></button>
+                <button class="sig" data-sig="messages" data-act="app_messages"><b>Messages</b><i class="lead"></i><span class="c"></span></button>
+            </div>
+        </section>
+    </main>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
+        <div class="aux">
+            <div class="vol">
+                <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
+                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
+                <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
+            </div>
+            <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
+            <div class="pair">
+                <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
+                <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
+
+// The workday the "rest of day booked" gauge measures against ends at 6pm,
+// or later if a meeting runs past it.
+const DAY_END_H = 18;
+const PIPS = 8, QUESTS = 4;
+
+const when = (d, now) => (d.toDateString() === now.toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short' }).toUpperCase() + ' ') + B.tf(d);
+const span = (ms) => { const m = Math.round(ms / 60e3); return m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? pad(m % 60) : '') : m + 'm'; };
+// Widths only written when they change.
+const setW = (id, frac) => {
+    const el = $(id), v = (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%';
+    if (el && el._w !== v) { el._w = v; el.style.width = v; }
+};
+const setCls = (el, cls) => { if (el && el.className !== cls) el.className = cls; };
+
+// ---------------------------------------------------------------- STAT
+function renderStat(now, ag) {
+    const live = document.body.classList.contains('live');
+    B.setText('hm', pad(now.getHours() % 12 || 12) + ':' + pad(now.getMinutes()));
+    B.setText('ss', pad(now.getSeconds()));
+    B.setText('ap', now.getHours() < 12 ? 'AM' : 'PM');
+    const yday = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 1)) / 86400e3) + 1;
+    B.setText('statMeta', 'DAY ' + yday);
+
+    // Today's meetings still to come (or running), overlaps merged.
+    const t = now.getTime(), today = now.toDateString();
+    const left = ag.evs.map(e => ({ s: new Date(e.start).getTime(), en: new Date(e.end).getTime() }))
+        .filter(p => new Date(p.s).toDateString() === today && p.en > t);
+    let booked = 0, edge = t, last = 0;
+    left.forEach(p => {
+        const from = Math.max(p.s, edge);
+        if (p.en > from) { booked += p.en - from; edge = p.en; }
+        last = Math.max(last, p.en);
+    });
+
+    // Operator figure and status line.
+    const pose = live ? 'live' : ag.cur ? 'busy' : 'free';
+    const fig = $('fig');
+    if (fig.getAttribute('data-pose') !== pose) fig.setAttribute('data-pose', pose);
+    B.setText('stName', live ? 'ON AIR' : ag.cur ? 'ENGAGED' : 'AT EASE');
+    B.setText('stNote', live ? 'they can hear you'
+        : ag.cur ? 'in a meeting'
+        : ag.nxt ? 'next at ' + when(new Date(ag.nxt.start), now)
+        : 'no meetings queued');
+
+    // Gauge 1: time left in this meeting, or free time before the next.
+    const g1 = $('g1');
+    if (ag.cur) {
+        B.setText('g1l', 'MEETING TIME LEFT');
+        B.setText('g1v', B.countdown(ag.left));
+        setW('g1f', ag.frac);
+    } else if (ag.nxt) {
+        B.setText('g1l', 'FREE TIME TILL NEXT');
+        B.setText('g1v', B.countdown(ag.until));
+        setW('g1f', Math.min(1, ag.until / 3600e3));
+    } else {
+        B.setText('g1l', 'FREE TIME');
+        B.setText('g1v', 'ALL CLEAR');
+        setW('g1f', 1);
+    }
+    setCls(g1, 'g' + (ag.closing ? ' warn' : ''));
+
+    // Gauge 2: share of what is left of the workday that is booked.
+    const end = new Date(now); end.setHours(DAY_END_H, 0, 0, 0);
+    const remain = Math.max(end.getTime(), last) - t;
+    if (remain <= 0) { B.setText('g2v', 'OFF SHIFT'); setW('g2f', 0); }
+    else { const f = Math.min(1, booked / remain); B.setText('g2v', Math.round(f * 100) + '%'); setW('g2f', f); }
+
+    // Gauge 3: meetings left today, as pips.
+    const n = left.length;
+    B.setText('g3v', String(n));
+    let pips = '';
+    for (let i = 0; i < PIPS; i++) pips += '<i' + (i < n ? ' class="on"' : '') + '></i>';
+    B.setHTML($('pips'), pips);
+}
+
+// ---------------------------------------------------------------- DATA
+function renderData(now, ag) {
+    const cur = ag.cur, nxt = ag.nxt, focus = cur || nxt, t = now.getTime();
+    setCls($('qSel'), 'sel' + (focus ? '' : ' o'));
+    if (cur) {
+        B.setText('qState', ag.closing ? 'WRAPPING UP' : 'ACTIVE QUEST');
+        B.setText('qKick', 'ENDS IN');
+        B.setText('qCount', B.countdown(ag.left));
+    } else if (nxt) {
+        B.setText('qState', 'NEXT QUEST');
+        B.setText('qKick', 'STARTS IN');
+        B.setText('qCount', B.countdown(ag.until));
+    } else {
+        B.setText('qState', 'NO QUESTS');
+        B.setText('qKick', 'CALENDAR');
+        B.setText('qCount', 'CLEAR');
+    }
+    B.setText('qTitle', focus ? (focus.title || 'Untitled') : 'Nothing on the log');
+    B.setText('qTime', focus ? when(new Date(focus.start), now) + '–' + B.tf(new Date(focus.end)) + ' · ' + span(new Date(focus.end) - new Date(focus.start)) : '');
+    // The JOIN button lives in its own element, apart from the ticking text.
+    B.setHTML($('qJoin'), B.joinable(focus, now)
+        ? '<button class="join" data-join="' + esc(focus.joinURL) + '"><i class="ph-bold ph-phone-call"></i>JOIN</button>' : '');
+
+    const queue = ag.evs.filter(e => new Date(e.start).getTime() > t && e !== focus);
+    B.setText('dataMeta', 'QUEST LOG · ' + (queue.length + (focus ? 1 : 0)) + ' OPEN');
+    const rows = queue.slice(0, QUESTS);
+    B.setHTML($('qList'), rows.length ? rows.map(e =>
+        '<div class="q"><i class="sel o"></i><span class="w">' + when(new Date(e.start), now) + '</span>' +
+        '<span class="t">' + esc(e.title || 'Untitled') + '</span><span class="d">' + span(new Date(e.end) - new Date(e.start)) + '</span></div>').join('')
+        : '<div class="none">NO FURTHER QUESTS</div>');
+}
+
+B.render = (now) => { const ag = B.agenda(now); renderStat(now, ag); renderData(now, ag); };
+B.start();
+</script>
+</body>
+</html>

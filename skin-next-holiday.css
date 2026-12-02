@@ -1,0 +1,29 @@
+/* skin: Holiday | evergreen, gold and snow */
+/* Red stays reserved for "mic live" and "urgent", as in every design, so the
+   holiday palette is evergreen and gold rather than red and green. */
+:root {
+    --bg: #04100b;
+    --panel: #08190f;
+    --panel-hi: #0e2417;
+    --line: #173524;
+    --line-hi: #235038;
+    --text: #f3f6ee;
+    --dim: #8fa896;
+    --faint: #4f6b59;
+    --amber: #f2c14e;
+    --amber-dim: rgba(242, 193, 78, 0.14);
+    --mint: #9be8b4;
+}
+/* Snow: one static, tiled layer of dots. Nothing moves, so it costs nothing
+   on the tablet. */
+body {
+    background-image:
+        radial-gradient(circle, rgba(255, 255, 255, 0.5) 1px, transparent 1.6px),
+        radial-gradient(circle, rgba(255, 255, 255, 0.28) 1.4px, transparent 2.2px),
+        radial-gradient(circle, rgba(255, 255, 255, 0.18) 1px, transparent 1.6px);
+    background-size: 173px 149px, 257px 211px, 97px 127px;
+    background-position: 20px 30px, 110px 80px, 60px 10px;
+}
+.dial .ev.meeting { stroke: #3f6b52; }
+.dial .tick.hour { stroke: var(--amber); }
+.bar .mark::before { content: '\2744\00a0'; }

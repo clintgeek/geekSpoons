@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en" data-board="next">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Next|dial and agenda">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#07090C">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Next (the home design).
+   A 12-hour dial whose rim carries the calendar, with the agenda beside it.
+   Markup, CSS and the drawing code live here; everything that talks to the
+   Mac is in board-core.js. Nothing here uses blur or animates layout; the
+   target is an old Fire HD 8 (1280x800 LCD). */
+:root {
+    --bg: #07090c;
+    --panel: #0d1116;
+    --panel-hi: #131920;
+    --line: #1e2630;
+    --line-hi: #2c3745;
+    --text: #dfe6ee;
+    --dim: #77838f;
+    --faint: #44505c;
+    --amber: #ffb000;
+    --amber-dim: rgba(255, 176, 0, 0.14);
+    --red: #ff3d4a;
+    --red-dim: rgba(255, 61, 74, 0.16);
+    --mint: #6ff0b4;
+    --display: 'Oxanium', 'Avenir Next Condensed', system-ui, sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    --gap: 12px;
+    --r: 10px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); }
+body {
+    color: var(--text);
+    font-family: var(--display);
+    user-select: none; -webkit-user-select: none;
+    touch-action: manipulation;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+/* ON AIR: when the mic is live the whole frame says so, so it registers in
+   peripheral vision without reading anything. */
+.onair {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none;
+    box-shadow: inset 0 0 0 3px var(--red), inset 0 0 70px rgba(255, 61, 74, 0.34);
+    opacity: 0; transition: opacity 0.12s;
+}
+body.live .onair { opacity: 1; animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.55; } }
+
+.deck {
+    height: 100%; padding: 10px 14px 14px;
+    display: grid; grid-template-rows: 34px minmax(0, 1fr) 27vh; gap: var(--gap);
+}
+.label { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
+
+/* ---- top bar ---- */
+.bar { display: flex; align-items: center; gap: 18px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; }
+.bar .mark { color: var(--amber); }
+.bar .spacer { flex: 1; }
+.bar .chip { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 15px; white-space: nowrap; }
+.bar .chip i { font-size: 15px; }
+.bar .chip:active { background: var(--panel-hi); }
+.link { display: flex; align-items: center; gap: 8px; }
+.link .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); }
+body.lost .link { color: var(--red); }
+body.lost .link .dot { background: var(--red); }
+
+/* ---- main ---- */
+.main { display: grid; grid-template-columns: auto minmax(0, 1.22fr) minmax(0, 1fr); gap: var(--gap); min-height: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); min-height: 0; min-width: 0; }
+
+/* ---- dial ---- */
+.dial { position: relative; height: 100%; aspect-ratio: 1 / 1; }
+.dial svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.dial .tick { stroke: var(--faint); stroke-width: 1.5; }
+.dial .tick.hour { stroke: var(--dim); stroke-width: 2.5; }
+.dial .num { fill: var(--dim); font-family: var(--mono); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.dial .track { fill: none; stroke: var(--line); stroke-width: 3; }
+.dial .ev { fill: none; stroke: var(--line-hi); stroke-width: 12; }
+.dial .ev.meeting { stroke: #5d6b7a; }
+.dial .ev.next { stroke: var(--amber); opacity: 0.55; }
+.dial .ev.now { stroke: var(--amber); }
+.dial .hand { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+.dial .prog { fill: none; stroke: var(--amber); stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.dial .prog.closing { stroke: var(--red); }
+.core { position: absolute; top: 50%; left: 50%; width: 62%; transform: translate(-50%, -50%); text-align: center; }
+.core .time { font-size: 13.5vh; font-weight: 600; line-height: 0.95; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.core .time .sec { font-family: var(--mono); font-size: 2.6vh; font-weight: 500; color: var(--dim); margin-left: 6px; letter-spacing: 0.05em; }
+.core .count { margin-top: 1.6vh; font-family: var(--mono); font-size: 3vh; font-weight: 700; color: var(--amber); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; white-space: nowrap; }
+.core .count .k { font-size: 1.5vh; letter-spacing: 0.18em; color: var(--dim); margin-right: 8px; vertical-align: middle; }
+.core .count.closing { color: var(--red); }
+.core .count.clear { color: var(--mint); }
+.core .what { margin-top: 0.8vh; font-size: 2.1vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- agenda ---- */
+.agenda { display: flex; flex-direction: column; padding: 12px 14px; overflow: hidden; }
+.agenda-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.rows { flex: 1; min-height: 0; overflow: hidden; }
+.day { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: var(--faint); padding: 8px 0 2px; text-transform: uppercase; }
+.row { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 6.4vh; border-top: 1px solid var(--line); padding-left: 10px; border-left: 3px solid transparent; }
+.row:first-child, .day + .row { border-top-color: transparent; }
+.row .t { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
+.row .n { font-size: 2.15vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .n small { display: block; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: 0.1em; color: var(--faint); text-transform: uppercase; }
+.row .rel { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--dim); white-space: nowrap; }
+.row.now { border-left-color: var(--amber); background: var(--amber-dim); }
+.row.now .t, .row.now .rel { color: var(--amber); }
+.row.soon .rel { color: var(--amber); }
+.row.past { opacity: 0.35; }
+.join { height: 4.4vh; padding: 0 16px; border-radius: 6px; background: var(--amber); color: #120c00; font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: 0.14em; }
+.join:active { transform: scale(0.96); }
+.empty { padding: 30px 0; text-align: center; color: var(--faint); font-family: var(--mono); font-size: 12px; letter-spacing: 0.16em; }
+
+/* ---- side: signals + player ---- */
+.side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--gap); min-height: 0; min-width: 0; }
+.signals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sig { position: relative; display: flex; align-items: center; gap: 8px; height: 9vh; padding: 0 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); text-align: left; overflow: hidden; }
+.sig:active { background: var(--panel-hi); }
+.sig i { font-size: 3vh; color: var(--faint); }
+.sig .who { flex: 1; min-width: 0; }
+.sig .who b { display: block; font-size: 2vh; font-weight: 600; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sig .who span { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
+.sig .c { font-size: 3.6vh; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--faint); }
+.sig.attention { border-color: rgba(255, 176, 0, 0.5); }
+.sig.attention i, .sig.attention .c { color: var(--amber); }
+.sig.attention .who b { color: var(--text); }
+.sig.urgent { border-color: var(--red); background: var(--red-dim); }
+.sig.urgent i, .sig.urgent .c { color: var(--red); }
+.sig.urgent .who b { color: var(--text); }
+.sig.loading .c { font-size: 2vh; }
+
+.player { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 12px 14px; overflow: hidden; }
+.player .art { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background-size: cover; background-position: center; opacity: 0.2; }
+.player > * { position: relative; }
+.player .meta { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.player .cover { flex: none; width: 9vh; height: 9vh; border-radius: 6px; background: var(--panel-hi) center / cover; border: 1px solid var(--line-hi); }
+.player .tt { min-width: 0; }
+.player .tt b { display: block; font-size: 2.6vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .tt span { display: block; font-size: 1.9vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scrub { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+.scrub .trk { flex: 1; height: 3px; background: var(--line-hi); border-radius: 2px; overflow: hidden; }
+.scrub .fill { height: 100%; width: 0; background: var(--text); transition: width 1s linear; }
+.transport { display: flex; justify-content: space-between; align-items: center; }
+.transport button { width: 6.6vh; height: 6.6vh; border-radius: 50%; font-size: 2.8vh; color: var(--dim); display: flex; align-items: center; justify-content: center; }
+.transport button:active { background: var(--panel-hi); color: var(--text); }
+.transport button.on { color: var(--amber); }
+.transport .play { background: var(--text); color: var(--bg); font-size: 3.2vh; }
+.transport .play:active { background: var(--amber); color: var(--bg); }
+
+/* ---- control deck ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 250px; gap: var(--gap); min-height: 0; }
+.key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2vh; border-radius: 14px; border: 2px solid var(--line-hi); background: var(--panel); transition: transform 0.06s; overflow: hidden; }
+.key:active { transform: scale(0.985); }
+.key i { font-size: 8vh; color: var(--dim); }
+.key .name { font-size: 3.2vh; font-weight: 700; letter-spacing: 0.1em; }
+.key .hint { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.18em; color: var(--faint); text-transform: uppercase; }
+.key.hot { background: var(--red); border-color: var(--red); color: #fff; }
+.key.hot i, .key.hot .hint { color: rgba(255, 255, 255, 0.85); }
+#mic.safe { border-color: rgba(111, 240, 180, 0.35); }
+#mic.safe i, #mic.safe .hint { color: var(--mint); }
+#talk { border-style: dashed; }
+#talk.hot { border-style: solid; transform: scale(0.985); }
+
+.aux { display: grid; grid-template-rows: 1.25fr 1fr 1fr; gap: 8px; min-height: 0; }
+.aux button { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--dim); text-transform: uppercase; min-width: 0; }
+.aux button:active { background: var(--panel-hi); color: var(--text); }
+.aux button i { font-size: 2.6vh; }
+.vol { display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 8px; }
+.vol .lvl { flex-direction: column; gap: 6px !important; }
+.segs { display: flex; gap: 3px; }
+.segs s { width: 6px; height: 14px; border-radius: 1px; background: var(--line-hi); }
+.segs s.on { background: var(--text); }
+.vol .lvl.off .segs s.on { background: var(--red); }
+.vol .lvl.off { color: var(--red); border-color: var(--red); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.aux .out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- playlist sheet ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(4, 6, 8, 0.86); display: none; align-items: center; justify-content: center; }
+.sheet.open { display: flex; }
+.sheet .box { max-height: 88vh; overflow-y: auto; }
+.sheet .pl.sub { padding-left: 44px; }
+.sheet .box { width: 520px; max-width: 90vw; background: var(--panel); border: 1px solid var(--line-hi); border-radius: 14px; padding: 16px; }
+.sheet .box .label { margin-bottom: 10px; }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 8vh; padding: 0 14px; border-top: 1px solid var(--line); font-size: 2.6vh; font-weight: 600; }
+.sheet .pl:active, .sheet .pl.cur { background: var(--amber-dim); color: var(--amber); }
+/* the wordmark opens the design switcher (board-core.js) */
+.bar .mark { align-self: stretch; display: flex; align-items: center; padding-right: 10px; cursor: pointer; }
+.bar .mark::after { content: '\25BE'; margin-left: 6px; opacity: 0.6; }
+.sheet .pl small { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; margin-left: 10px; }
+
+</style>
+</head>
+<body class="muted">
+<div class="onair"></div>
+
+<div class="deck">
+    <header class="bar">
+        <span class="mark">GEEKSPOONS</span>
+        <span id="date"></span>
+        <span id="wx"></span>
+        <span class="spacer"></span>
+        <span id="batt"></span>
+        <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
+    </header>
+
+    <main class="main">
+        <section class="dial" id="dial">
+            <svg viewBox="0 0 400 400" aria-hidden="true">
+                <g id="ticks"></g>
+                <circle class="track" cx="200" cy="200" r="150"/>
+                <circle class="prog" id="prog" cx="200" cy="200" r="150" transform="rotate(-90 200 200)" stroke-dasharray="942.48" stroke-dashoffset="942.48"/>
+                <g id="arcs"></g>
+                <line class="hand" id="hand" x1="200" y1="6" x2="200" y2="40"/>
+            </svg>
+            <div class="core">
+                <div class="time"><span id="hm">--:--</span><span class="sec" id="sec"></span></div>
+                <div class="count" id="count"></div>
+                <div class="what" id="what"></div>
+            </div>
+        </section>
+
+        <section class="panel agenda">
+            <div class="agenda-head"><span class="label">Agenda</span><span class="label" id="agendaNote"></span></div>
+            <div class="rows" id="rows"></div>
+        </section>
+
+        <section class="side">
+            <div class="signals">
+                <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><i class="ph-bold ph-envelope-simple"></i><span class="who"><b>Outlook</b><span class="sub"></span></span><span class="c"></span></button>
+                <button class="sig" data-sig="teams" data-act="app_teams"><i class="ph-bold ph-users-three"></i><span class="who"><b>Teams</b><span class="sub"></span></span><span class="c"></span></button>
+                <button class="sig" data-sig="slack" data-act="app_slack"><i class="ph-bold ph-slack-logo"></i><span class="who"><b>Slack</b><span class="sub"></span></span><span class="c"></span></button>
+                <button class="sig" data-sig="messages" data-act="app_messages"><i class="ph-bold ph-chat-circle"></i><span class="who"><b>Messages</b><span class="sub"></span></span><span class="c"></span></button>
+            </div>
+            <div class="panel player">
+                <div class="art" id="art"></div>
+                <div class="meta" id="plOpen">
+                    <div class="cover" id="cover"></div>
+                    <div class="tt"><b id="track">—</b><span id="artist"></span></div>
+                </div>
+                <div class="scrub"><span id="pos">0:00</span><div class="trk"><div class="fill" id="fill"></div></div><span id="dur">0:00</span></div>
+                <div class="transport">
+                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
+                    <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+                    <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+                    <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
+        <div class="aux">
+            <div class="vol">
+                <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
+                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
+                <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
+            </div>
+            <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
+            <div class="pair">
+                <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
+                <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
+
+// ---------------------------------------------------------------- dial
+// A 12-hour face. The rim carries the calendar: every event in the next
+// eleven hours is an arc at the position a clock hand would sweep through it.
+const C = 200;
+const polar = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+const angleOf = (d) => ((d.getHours() % 12) + d.getMinutes() / 60 + d.getSeconds() / 3600) * 30;
+function arcPath(r, a0, a1) {
+    let sweep = a1 - a0; while (sweep < 0) sweep += 360;
+    const p0 = polar(r, a0), p1 = polar(r, a0 + sweep);
+    return 'M' + p0[0].toFixed(1) + ' ' + p0[1].toFixed(1) + ' A' + r + ' ' + r + ' 0 ' + (sweep > 180 ? 1 : 0) + ' 1 ' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1);
+}
+(function buildTicks() {
+    let s = '';
+    for (let i = 0; i < 60; i++) {
+        const hour = i % 5 === 0, a = i * 6;
+        const p0 = polar(hour ? 160 : 165, a), p1 = polar(171, a);
+        s += '<line class="tick' + (hour ? ' hour' : '') + '" x1="' + p0[0].toFixed(1) + '" y1="' + p0[1].toFixed(1) + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '"/>';
+    }
+    [[12, 0], [3, 90], [6, 180], [9, 270]].forEach(([n, a]) => { const p = polar(138, a); s += '<text class="num" x="' + p[0] + '" y="' + p[1] + '">' + n + '</text>'; });
+    $('ticks').innerHTML = s;
+})();
+
+
+function renderDial(now) {
+    const t = now.getTime();
+    B.setText('hm', B.hm(now));
+    B.setText('sec', pad(now.getSeconds()));
+
+    const a = angleOf(now), p0 = polar(150, a), p1 = polar(194, a);
+    const hand = $('hand');
+    hand.setAttribute('x1', p0[0].toFixed(1)); hand.setAttribute('y1', p0[1].toFixed(1));
+    hand.setAttribute('x2', p1[0].toFixed(1)); hand.setAttribute('y2', p1[1].toFixed(1));
+
+    const ag = B.agenda(now), cur = ag.cur, nxt = ag.nxt;
+
+    // rim arcs: one hour back, eleven ahead, so nothing overlaps itself
+    const lo = t - 3600e3, hi = t + 11 * 3600e3;
+    let arcs = '';
+    ag.evs.forEach(e => {
+        const s = Math.max(new Date(e.start).getTime(), lo), en = Math.min(new Date(e.end).getTime(), hi);
+        if (en <= s || en <= t - 60e3) return;
+        const cls = e === cur ? ' now' : e === nxt ? ' next' : e.meeting ? ' meeting' : '';
+        // 1.2 degrees shaved off each end so back-to-back meetings read as two
+        arcs += '<path class="ev' + cls + '" d="' + arcPath(183, angleOf(new Date(s)) + 1.2, angleOf(new Date(en)) - 1.2) + '"/>';
+    });
+    B.setHTML($('arcs'), arcs);
+
+    const count = $('count'), prog = $('prog');
+    if (cur) {
+        B.setHTML(count, '<span class="k">ENDS IN</span>' + B.countdown(ag.left));
+        B.setText('what', cur.title || 'Untitled');
+    } else if (nxt) {
+        B.setHTML(count, '<span class="k">NEXT IN</span>' + B.countdown(ag.until));
+        B.setText('what', nxt.title || 'Untitled');
+    } else {
+        B.setHTML(count, 'CLEAR');
+        B.setText('what', 'Nothing on the calendar');
+    }
+    count.className = 'count' + (ag.closing ? ' closing' : (!cur && !nxt) ? ' clear' : '');
+    prog.setAttribute('class', 'prog' + (ag.closing ? ' closing' : ''));
+    prog.setAttribute('stroke-dashoffset', (942.48 * (1 - ag.frac)).toFixed(1));
+}
+
+// ---------------------------------------------------------------- agenda
+function renderAgenda(now) {
+    const today = now.toDateString();
+    const list = B.state.schedule.filter(e => new Date(e.end) > now).slice(0, 7);
+    if (!list.length) { B.setHTML($('rows'), '<div class="empty">NO UPCOMING EVENTS</div>'); B.setText('agendaNote', ''); return; }
+    let html = '', day = today, left = 0;
+    list.forEach(e => {
+        const s = new Date(e.start), en = new Date(e.end);
+        if (s.toDateString() === today && !e.allDay) left++;
+        if (s.toDateString() !== day && s > now) {
+            day = s.toDateString();
+            html += '<div class="day">' + esc(s.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })) + '</div>';
+        }
+        const isNow = s <= now && now < en, mins = Math.round((s - now) / 60000);
+        const soon = !isNow && mins <= 15;
+        let rel = '';
+        if (isNow) rel = 'NOW';
+        else if (mins < 60) rel = mins + 'M';
+        else if (mins < 600) rel = Math.floor(mins / 60) + 'H ' + pad(mins % 60);
+        const tail = (!e.allDay && B.joinable(e, now))
+            ? '<button class="join" data-join="' + esc(e.joinURL) + '">JOIN</button>'
+            : '<span class="rel">' + rel + '</span>';
+        const sub = e.allDay ? 'all day' : (Math.round((en - s) / 60000) + ' min' + (e.meeting ? ' · ' + (e.meetingType || 'meeting') : ''));
+        html += '<div class="row' + (isNow ? ' now' : soon ? ' soon' : '') + '">' +
+            '<span class="t">' + (e.allDay ? 'ALL DAY' : B.tf(s)) + '</span>' +
+            '<span class="n">' + esc(e.title || 'Untitled') + '<small>' + esc(sub) + '</small></span>' + tail + '</div>';
+    });
+    B.setHTML($('rows'), html);
+    B.setText('agendaNote', left ? left + ' left today' : 'done for today');
+}
+
+B.render = (now) => { renderDial(now); renderAgenda(now); };
+B.start();
+</script>
+</body>
+</html>

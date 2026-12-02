@@ -77,53 +77,14 @@ smbmount.start()
 -- Start Stream Deck HTTP Server on port 8080
 server.start()
 
--- Set debug port env var globally for Teams (WebView2). Slack doesn't
--- respect env vars when launched via Finder/Dock, so we handle it
--- separately by relaunching with --args when it launches without the port.
+-- Set debug port env var globally for Teams (WebView2). Slack 4.53+
+-- refuses --remote-debugging-port on its default profile, so Slack
+-- unread counts come from the root-state.json fallback instead.
 hs.execute('launchctl setenv WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS "--remote-debugging-port=9223"')
-
--- Ensure Slack has its debug port. If it's running without port 9222,
--- kill and relaunch with --remote-debugging-port=9222 via open --args.
--- Hides the initial window immediately so the user doesn't see the
--- kill/relaunch flicker.
-local slackRelaunching = false
-
-local portCheckTask = nil
-
-local function ensureSlackDebugPort()
-    local app = hs.application.applicationsForBundleID("com.tinyspeck.slackmacgap")[1]
-    if not app then return end
-    if portCheckTask then return end
-
-    -- Check whether Slack's debug port is already listening. lsof runs as a
-    -- task, not hs.execute: it is usually ~10ms, but it stats every open file
-    -- descriptor on the system and blocks for seconds when a network mount is
-    -- unresponsive -- and this machine keeps three SMB shares mounted. On the
-    -- main thread that stall lands directly on the dashboard's HTTP server.
-    portCheckTask = hs.task.new("/usr/sbin/lsof", function(exitCode, stdOut)
-        portCheckTask = nil
-        if stdOut and stdOut:match("LISTEN") then return end
-
-        -- Port not open — hide, kill, and relaunch Slack with debug port
-        app:hide()
-        hs.alert.show("Slack Loading...", 2)
-        slackRelaunching = true
-        app:kill()
-        hs.timer.doAfter(2, function()
-            _G._retained.slackRelaunch = hs.task.new("/usr/bin/open",
-                nil, { "-a", "Slack", "--args", "--remote-debugging-port=9222" })
-            if _G._retained.slackRelaunch then _G._retained.slackRelaunch:start() end
-            hs.timer.doAfter(5, function() slackRelaunching = false end)
-        end)
-    end, { "-i", ":9222" })
-    if not portCheckTask then return end
-    portCheckTask:start()
-end
 
 -- Timer intervals (seconds) for app-launch settling sequence.
 -- After an app launches, we mark it "loading", wait for it to settle,
 -- then trigger an immediate refresh to get real data ASAP.
-local SLACK_DEBUG_PORT_DELAY = 3    -- wait for Slack process to stabilize before port check
 local SLACK_FIRST_REFRESH    = 10   -- first provider refresh after Slack settles
 local SLACK_SECOND_REFRESH   = 18   -- second refresh (Slack UI can be slow to populate)
 local TEAMS_FIRST_REFRESH    = 5    -- first provider refresh after Teams settles
@@ -140,7 +101,6 @@ _G._retained.appWatcher = hs.application.watcher.new(function(appName, event)
     if event == hs.application.watcher.launched then
         if appName == "Slack" then
             attention.markLoading("slack")
-            hs.timer.doAfter(SLACK_DEBUG_PORT_DELAY, ensureSlackDebugPort)
             hs.timer.doAfter(SLACK_FIRST_REFRESH, function() attention.refreshProvider("slack") end)
             hs.timer.doAfter(SLACK_SECOND_REFRESH, function() attention.refreshProvider("slack") end)
         elseif appName == "Microsoft Teams" or appName == "MSTeams" then
@@ -157,7 +117,7 @@ _G._retained.appWatcher = hs.application.watcher.new(function(appName, event)
             hs.timer.doAfter(OUTLOOK_WEB_SETTLE_DELAY, function() attention.refreshProvider("outlookweb") end)
         end
     elseif event == hs.application.watcher.terminated then
-        if appName == "Slack" and not slackRelaunching then
+        if appName == "Slack" then
             attention.markNotRunning("slack")
         elseif (appName == "Microsoft Teams" or appName == "MSTeams") then
             attention.markNotRunning("teams")
@@ -180,11 +140,24 @@ hs.hotkey.bind(hyper, "R", function()
     hs.reload()
 end)
 
+-- Keep Google Meet in sync when the Jabra puck's physical mute button is pressed
+mute.setOnPuckToggle(function(isMuted)
+    meeting.syncMeetMute(isMuted)
+end)
+
 -- Hyper + M: Mic Mute Toggle
 hs.hotkey.bind(hyper, "M", function()
-    mute.toggleMute()
-    meeting.toggleMute()
+    local m = mute.toggleMute()
+    meeting.toggleMute(m)
 end)
+
+-- Hyper + T (held): Push to Talk. Live while the key is down, muted on
+-- release. Meant for a dedicated firmware key that holds the whole chord
+-- down for as long as it is pressed -- a tap macro would release instantly.
+local ptt = require("ptt")
+hs.hotkey.bind(hyper, "T",
+    function() ptt.start(true) end,
+    function() ptt.stop() end)
 
 -- Hyper + Space: Spotify Play/Pause Toggle
 hs.hotkey.bind(hyper, "space", function()

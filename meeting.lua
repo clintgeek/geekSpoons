@@ -1,35 +1,52 @@
--- meeting.lua: Smart Universal Meeting Controls (Mic, Push-to-Talk, Camera Toggle across Zoom, Teams, Slack, Meet)
+-- meeting.lua: in-meeting controls (mic sync, push-to-talk, camera toggle)
+-- across Google Meet, Zoom, Slack huddles, Webex and Teams.
 local meeting = {}
+
+local taskguard = require("taskguard")
 
 local CHROME_BUNDLE_ID = "com.google.Chrome"
 
--- Meeting apps in priority order, with camera-toggle and mute shortcuts.
--- Apps are identified by bundle ID, never by name. hs.application.get() searches
--- by name with exact=false, and on a miss it falls through to hs.window.find(),
--- which calls allWindows() on every running app -- a synchronous Accessibility
--- IPC round-trip each, ~1.5s in total on this machine. applicationsForBundleID()
--- never sweeps, and the list below is walked lazily so we stop at the first match.
+-- Mic: the system-level mute in mute.lua is the source of truth.
 --
--- requiresFocus marks an app that being *open* says nothing about. Chrome is
--- always running here (the messages and outlookweb attention providers need a
--- Chrome tab). Google Meet calls running in Chrome are directly detected and
--- controlled via Chrome JXA in the Meet tab without needing focus.
-local MEETING_APPS = {
+-- Native meeting apps only offer a mute *toggle* shortcut, and nothing here can
+-- read their current state. Sending that toggle on every mute/unmute/PTT edge
+-- meant one missed or doubled press left the app inverted -- muted in the app
+-- while the dashboard said LIVE, or the other way round -- with no way to
+-- notice. So by default no mic keystrokes go to native apps at all: leave the
+-- app unmuted and let the system mute do the work. Google Meet is the
+-- exception because its tab can be asked for a specific state (idempotent).
+--
+-- The cost: Teams/Zoom/Slack show you as unmuted while the system mic is
+-- muted, and if the *app* mutes you (e.g. on joining a large meeting) the
+-- dashboard can't fix that for you. Set this to true to get the old
+-- keystroke behaviour back.
+local SEND_NATIVE_MUTE_KEYS = false
+
+-- Native meeting apps, in camera-fallback order.
+--
+-- Apps are identified by bundle ID, never by name. hs.application.get()
+-- searches by name with exact=false, and on a miss it falls through to
+-- hs.window.find(), which calls allWindows() on every running app -- a
+-- synchronous Accessibility IPC round-trip each, ~1.5s in total on this
+-- machine. applicationsForBundleID() never sweeps.
+--
+-- callTitle: a window-title pattern that means "this app is in a call right
+-- now". Apps that have one are only picked when it matches. Teams has no
+-- reliable tell and is running all day, so it goes last: it used to sit ahead
+-- of Slack, which sent a Slack huddle's keystrokes to an idle Teams.
+local NATIVE_APPS = {
     { label = "Zoom",   camMods = {"cmd", "shift"}, camKey = "V",
-      muteMods = {"alt"},  muteKey = "A",
-      bundleIDs = {"us.zoom.xos"} },
-    { label = "Teams",  camMods = {"cmd", "shift"}, camKey = "O",
-      muteMods = {"cmd", "shift"}, muteKey = "M",
-      bundleIDs = {"com.microsoft.teams2", "com.microsoft.teams"} },
+      muteMods = {"cmd", "shift"}, muteKey = "A",
+      bundleIDs = {"us.zoom.xos"}, callTitle = "Zoom Meeting" },
     { label = "Slack",  camMods = {"cmd", "shift"}, camKey = "V",
-      muteMods = {"cmd", "shift"}, muteKey = "M",
-      bundleIDs = {"com.tinyspeck.slackmacgap"} },
+      muteMods = {"cmd", "shift"}, muteKey = "space",
+      bundleIDs = {"com.tinyspeck.slackmacgap"}, callTitle = "[Hh]uddle" },
     { label = "Webex",  camMods = {"cmd", "shift"}, camKey = "V",
       muteMods = {"cmd", "shift"}, muteKey = "M",
       bundleIDs = {"Cisco-Systems.Spark", "com.webex.meetingmanager"} },
-    { label = "Meet",   camMods = {"cmd"},          camKey = "E",
-      muteMods = {"cmd"},  muteKey = "D",
-      bundleIDs = {CHROME_BUNDLE_ID}, requiresFocus = true },
+    { label = "Teams",  camMods = {"cmd", "shift"}, camKey = "O",
+      muteMods = {"cmd", "shift"}, muteKey = "M",
+      bundleIDs = {"com.microsoft.teams2", "com.microsoft.teams"} },
 }
 
 local function isChromeRunning()
@@ -37,34 +54,95 @@ local function isChromeRunning()
     return app ~= nil and app:isRunning()
 end
 
--- Execute a meeting control action in an active Google Meet Chrome tab.
--- Supports:
---   "toggle_mic": toggle microphone mute state
---   "mute":       ensure microphone is muted (for PTT release)
---   "unmute":     ensure microphone is unmuted (for PTT press)
---   "toggle_cam": toggle camera state
---   "check":      check if an active Meet room tab exists
-local function runMeetAction(action)
-    if not isChromeRunning() then return false end
+local function findRunning(bundleIDs)
+    for _, id in ipairs(bundleIDs) do
+        local app = hs.application.applicationsForBundleID(id)[1]
+        if app and app:isRunning() then return app end
+    end
+    return nil
+end
 
-    local jxa = string.format([[
+local function entryForBundleID(id)
+    if not id then return nil end
+    for _, entry in ipairs(NATIVE_APPS) do
+        for _, candidate in ipairs(entry.bundleIDs) do
+            if candidate == id then return entry end
+        end
+    end
+    return nil
+end
+
+-- The frontmost app, if it is a native meeting app. If you are looking at it,
+-- that is the meeting you mean.
+local function frontNativeApp()
+    local front = hs.application.frontmostApplication()
+    if not front then return nil end
+    local entry = entryForBundleID(front:bundleID())
+    if entry then return entry, front end
+    return nil
+end
+
+-- One Accessibility call against one app, and only on a button press.
+local function hasWindowTitled(app, pattern)
+    local ok, wins = pcall(function() return app:allWindows() end)
+    if not ok or not wins then return false end
+    for _, w in ipairs(wins) do
+        local title = w:title() or ""
+        if title:find(pattern) then return true end
+    end
+    return false
+end
+
+-- Choose which native app a meeting keystroke should go to when none is
+-- frontmost. macOS won't say which process owns the camera, so in order:
+--   1. an app whose windows say it is in a call (Zoom, Slack);
+--   2. a running app we can't tell either way about (Webex, then Teams);
+--   3. a running app whose call window we didn't find -- better than nothing.
+local function pickNativeApp()
+    local undetected = nil
+    local unknown = nil
+    for _, entry in ipairs(NATIVE_APPS) do
+        local app = findRunning(entry.bundleIDs)
+        if app then
+            if entry.callTitle then
+                if hasWindowTitled(app, entry.callTitle) then return entry, app end
+                if not undetected then undetected = { entry, app } end
+            elseif not unknown then
+                unknown = { entry, app }
+            end
+        end
+    end
+    local pick = unknown or undetected
+    if pick then return pick[1], pick[2] end
+    return nil
+end
+
+-- Google Meet -----------------------------------------------------------------
+--
+-- Actions run inside the Meet call tab via Chrome JXA, no focus needed:
+--   "toggle_mic" / "toggle_cam": flip the current state
+--   "mute" / "unmute":           ensure a specific mic state (idempotent)
+--
+-- Tab URLs are fetched one Apple Event per window (tabs.url()), not one per
+-- tab, so the lookup doesn't scale with how many tabs are open.
+local MEET_SCRIPT = [==[
 (function() {
     var chrome = Application("Google Chrome");
     if (!chrome.running()) return "not_running";
 
     var wins = chrome.windows();
     var targetTab = null;
-    for (var i = 0; i < wins.length; i++) {
-        var tabs = wins[i].tabs();
-        for (var j = 0; j < tabs.length; j++) {
-            var u = tabs[j].url();
+    for (var i = 0; i < wins.length && !targetTab; i++) {
+        var urls;
+        try { urls = wins[i].tabs.url(); } catch (e) { continue; }
+        for (var j = 0; j < urls.length; j++) {
+            var u = urls[j];
             if (u && /^https?:\/\/meet\.google\.com\/[a-z0-9_-]{3,}/i.test(u) &&
-                !u.match(/^https?:\/\/meet\.google\.com\/(landing|about)/i)) {
-                targetTab = tabs[j];
+                !/^https?:\/\/meet\.google\.com\/(landing|about)/i.test(u)) {
+                targetTab = wins[i].tabs[j];
                 break;
             }
         }
-        if (targetTab) break;
     }
     if (!targetTab) return "not_found";
 
@@ -85,6 +163,10 @@ local function runMeetAction(action)
                    document.querySelector("button[aria-label*='camera' i]") ||
                    document.querySelector("button[data-tooltip*='⌘ + e' i], button[data-tooltip*='ctrl + e' i]");
         }
+        function micMuted(b) {
+            return b.getAttribute("data-is-muted") === "true" ||
+                   (b.getAttribute("aria-label") || "").toLowerCase().indexOf("turn on microphone") !== -1;
+        }
 
         if (act === "toggle_mic") {
             var b = getMic();
@@ -94,17 +176,13 @@ local function runMeetAction(action)
         if (act === "unmute") {
             var b = getMic();
             if (!b) return "no_btn";
-            var muted = b.getAttribute("data-is-muted") === "true" ||
-                        (b.getAttribute("aria-label") || "").toLowerCase().indexOf("turn on microphone") !== -1;
-            if (muted) { b.click(); return "unmuted"; }
+            if (micMuted(b)) { b.click(); return "unmuted"; }
             return "already_unmuted";
         }
         if (act === "mute") {
             var b = getMic();
             if (!b) return "no_btn";
-            var muted = b.getAttribute("data-is-muted") === "true" ||
-                        (b.getAttribute("aria-label") || "").toLowerCase().indexOf("turn on microphone") !== -1;
-            if (!muted) { b.click(); return "muted"; }
+            if (!micMuted(b)) { b.click(); return "muted"; }
             return "already_muted";
         }
         if (act === "toggle_cam") {
@@ -112,158 +190,139 @@ local function runMeetAction(action)
             if (b) { b.click(); return "toggled"; }
             return "no_btn";
         }
-        if (act === "check") {
-            return (getMic() || getCam()) ? "active" : "tab_found";
-        }
         return "unknown";
     };
 
-    var code = "(" + fn.toString() + ")('" + %q + "')";
+    var code = "(" + fn.toString() + ")('__ACTION__')";
     return chrome.execute(targetTab, {javascript: code});
 })()
-]], action)
+]==]
 
-    local ok, res = hs.osascript.javascript(jxa)
-    if ok and (res == "toggled" or res == "muted" or res == "unmuted" or res == "already_muted" or res == "already_unmuted") then
-        return true
-    end
-    return false
+local MEET_ACTIONS = { toggle_mic = true, toggle_cam = true, mute = true, unmute = true }
+local MEET_SUCCESS = {
+    toggled = true, muted = true, unmuted = true,
+    already_muted = true, already_unmuted = true,
+}
+-- Absolute mic states: a newer one makes an older, not-yet-started one moot.
+local MEET_ABSOLUTE = { mute = true, unmute = true }
+
+-- Meet actions run in an osascript subprocess, one at a time, in order.
+--
+-- They used to run synchronously (hs.osascript.javascript) inside the HTTP
+-- handler. Every dashboard request is served on Hammerspoon's main thread, so
+-- each mic press blocked the whole server for the length of the Chrome
+-- round-trip. Running them as tasks fixes that, but two tasks in flight could
+-- land out of order -- a quick PTT press/release finishing as mute-then-unmute
+-- -- hence the queue.
+local runJXA = taskguard.new(10)
+local queue = {}
+
+local function pump()
+    local job = queue[1]
+    if not job then return end
+    local script = MEET_SCRIPT:gsub("__ACTION__", function() return job.action end)
+    local started = runJXA("/usr/bin/osascript", { "-l", "JavaScript", "-e", script },
+        function(exitCode, stdOut)
+            local res = (stdOut or ""):gsub("%s+$", "")
+            local success = (exitCode == 0) and (MEET_SUCCESS[res] == true)
+            if job.onDone then
+                local ok, err = pcall(job.onDone, success)
+                if not ok then print("[meeting] callback error: " .. tostring(err)) end
+            end
+            pump()
+        end)
+    if started then table.remove(queue, 1) end
 end
 
-local function findRunning(bundleIDs)
-    for _, id in ipairs(bundleIDs) do
-        local app = hs.application.applicationsForBundleID(id)[1]
-        if app and app:isRunning() then return app end
+-- runMeet(action, onDone): onDone(success) is called once, with false when
+-- there is no Chrome, no Meet tab, or no matching button.
+local function runMeet(action, onDone)
+    if not MEET_ACTIONS[action] or not isChromeRunning() then
+        if onDone then onDone(false) end
+        return
     end
-    return nil
-end
-
-local function entryForBundleID(id)
-    if not id then return nil end
-    for _, entry in ipairs(MEETING_APPS) do
-        for _, candidate in ipairs(entry.bundleIDs) do
-            if candidate == id then return entry end
+    if MEET_ABSOLUTE[action] then
+        for i = #queue, 1, -1 do
+            if MEET_ABSOLUTE[queue[i].action] then table.remove(queue, i) end
         end
     end
-    return nil
+    table.insert(queue, { action = action, onDone = onDone })
+    pump()
 end
 
--- If a dedicated native meeting app (Zoom, Teams, Slack, Webex) is currently frontmost,
--- send controls directly to it.
-local function isFrontMeetingApp()
-    local front = hs.application.frontmostApplication()
-    if not front then return nil end
-    local bundleID = front:bundleID()
-    if bundleID == CHROME_BUNDLE_ID then return nil end
-    local entry = entryForBundleID(bundleID)
-    if entry then
-        return entry, front
-    end
-    return nil
+-- Mic -------------------------------------------------------------------------
+
+local function sendMuteKey(entry, app)
+    hs.eventtap.keyStroke(entry.muteMods, entry.muteKey, 0, app)
 end
 
--- Choose which app a meeting keystroke should go to.
---
--- macOS does not tell us which process owns the camera -- hs.camera only
--- reports a boolean isInUse() -- so there is no way to ask "who is in the
--- meeting". The best available signals, in order:
---
---   1. The frontmost app, if it is a meeting app. If you are looking at it,
---      that is the meeting you mean.
---   2. Otherwise the first *running* meeting app in MEETING_APPS order,
---      skipping requiresFocus entries.
-local function pickMeetingApp()
-    local front = hs.application.frontmostApplication()
-    if front then
-        local entry = entryForBundleID(front:bundleID())
-        if entry then return entry, front end
-    end
-
-    for _, entry in ipairs(MEETING_APPS) do
-        if not entry.requiresFocus then
-            local app = findRunning(entry.bundleIDs)
-            if app then return entry, app end
+-- isMuted: true/false for a specific state, nil to toggle.
+local function setMeetingMute(isMuted)
+    if SEND_NATIVE_MUTE_KEYS then
+        local entry, app = frontNativeApp()
+        if entry then
+            sendMuteKey(entry, app)
+            return
         end
     end
 
-    return nil
+    local action = (isMuted == true and "mute") or (isMuted == false and "unmute") or "toggle_mic"
+    runMeet(action, function(success)
+        if success or not SEND_NATIVE_MUTE_KEYS then return end
+        local entry, app = pickNativeApp()
+        if entry then sendMuteKey(entry, app) end
+    end)
 end
 
--- Smart Camera Toggle for active meeting app (Google Meet, Teams, Zoom, Slack, Webex)
-function meeting.toggleCamera()
-    -- 1. Non-Chrome meeting app focused
-    local frontEntry, frontApp = isFrontMeetingApp()
-    if frontEntry then
-        hs.eventtap.keyStroke(frontEntry.camMods, frontEntry.camKey, 0, frontApp)
-        hs.alert.show("📹 " .. frontEntry.label .. " Camera Toggled", 1)
-        return
-    end
+-- Follow a mute change made elsewhere (dashboard, hotkey).
+function meeting.toggleMute(isMuted)
+    setMeetingMute(isMuted)
+end
 
-    -- 2. Google Meet active call in Chrome
-    if runMeetAction("toggle_cam") then
-        hs.alert.show("📹 Google Meet Camera Toggled", 1)
-        return
-    end
+-- Follow a mute change from the Jabra puck. Only Meet needs telling: native
+-- UC apps receive the puck's HID mute event themselves.
+function meeting.syncMeetMute(isMuted)
+    runMeet(isMuted and "mute" or "unmute")
+end
 
-    -- 3. Running meeting app fallback (e.g. Teams)
-    local entry, app = pickMeetingApp()
-    if not entry then
-        hs.alert.show("📹 No meeting app detected", 1)
-        return
-    end
+-- Push to talk: pressed (unmute) / released (mute)
+function meeting.startTalk()
+    setMeetingMute(false)
+end
+
+function meeting.stopTalk()
+    setMeetingMute(true)
+end
+
+-- Camera ----------------------------------------------------------------------
+
+local function sendCamKey(entry, app)
     hs.eventtap.keyStroke(entry.camMods, entry.camKey, 0, app)
     hs.alert.show("📹 " .. entry.label .. " Camera Toggled", 1)
 end
 
--- Smart Mute Toggle for active meeting app
-function meeting.toggleMute()
-    local frontEntry, frontApp = isFrontMeetingApp()
-    if frontEntry then
-        hs.eventtap.keyStroke(frontEntry.muteMods, frontEntry.muteKey, 0, frontApp)
+-- There is no system-level camera switch, so this one does have to go to the
+-- app: the frontmost meeting app, else a Meet call tab, else the best guess
+-- from pickNativeApp().
+function meeting.toggleCamera()
+    local entry, app = frontNativeApp()
+    if entry then
+        sendCamKey(entry, app)
         return
     end
 
-    if runMeetAction("toggle_mic") then
-        return
-    end
-
-    local entry, app = pickMeetingApp()
-    if not entry then return end
-    hs.eventtap.keyStroke(entry.muteMods, entry.muteKey, 0, app)
-end
-
--- Push to Talk: Start talking (unmute)
-function meeting.startTalk()
-    local frontEntry, frontApp = isFrontMeetingApp()
-    if frontEntry then
-        hs.eventtap.keyStroke(frontEntry.muteMods, frontEntry.muteKey, 0, frontApp)
-        return
-    end
-
-    if runMeetAction("unmute") then
-        return
-    end
-
-    local entry, app = pickMeetingApp()
-    if not entry then return end
-    hs.eventtap.keyStroke(entry.muteMods, entry.muteKey, 0, app)
-end
-
--- Push to Talk: Stop talking (mute)
-function meeting.stopTalk()
-    local frontEntry, frontApp = isFrontMeetingApp()
-    if frontEntry then
-        hs.eventtap.keyStroke(frontEntry.muteMods, frontEntry.muteKey, 0, frontApp)
-        return
-    end
-
-    if runMeetAction("mute") then
-        return
-    end
-
-    local entry, app = pickMeetingApp()
-    if not entry then return end
-    hs.eventtap.keyStroke(entry.muteMods, entry.muteKey, 0, app)
+    runMeet("toggle_cam", function(success)
+        if success then
+            hs.alert.show("📹 Google Meet Camera Toggled", 1)
+            return
+        end
+        local e, a = pickNativeApp()
+        if not e then
+            hs.alert.show("📹 No meeting app detected", 1)
+            return
+        end
+        sendCamKey(e, a)
+    end)
 end
 
 return meeting
