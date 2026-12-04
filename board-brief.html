@@ -97,6 +97,13 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 .go { flex: none; padding: 0 2.4vw; background: var(--acc); color: #06110d; font-family: var(--disp); font-weight: 700; letter-spacing: 0.12em; border-radius: 1.2vh; }
 .go:active { opacity: 0.7; }
 .slot:empty { display: none; }
+/* double booked: the other meeting, and a way into it */
+.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.7vh 0.8vw; border: 1px solid var(--amber); border-radius: 0.8vh; font-size: 2.3vh; font-weight: 600; color: var(--dim); }
+.also:empty { display: none; }
+.also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .txt b { color: var(--amber); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; font-size: var(--small); margin-right: 0.6vw; }
+.also .txt i { font-style: normal; color: var(--ink); }
+.stage .mode .also .go { flex: none; height: 4.8vh; padding: 0 1.2vw; font-size: 2vh; background: none; border: 1px solid var(--amber); color: var(--amber); border-radius: 0.8vh; }
 
 /* free */
 .m-free { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 1.6vh 1.6vw; }
@@ -114,6 +121,8 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 .day .ev { position: absolute; top: 0; bottom: 0; background: var(--faint); border-left: 1px solid var(--bg); }
 .day .ev.tent { background: repeating-linear-gradient(-45deg, var(--faint) 0, var(--faint) 3px, transparent 3px, transparent 6px); }
 .day .ev.cur, .day .ev.nxt { background: var(--acc); }
+.day .ev.l0 { bottom: 50%; }
+.day .ev.l1 { top: 50%; }
 .day .past { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, 0.45); }
 .day .now { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--ink); }
 .day .hours { position: relative; height: 15px; margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--faint); }
@@ -141,8 +150,8 @@ body.live .m-live #left, body.live .m-free #freeFor, body.live .m-soon #soonIn {
 .m-live .after .title { font-size: 3.6vh; }
 .m-live .after.hard { border-color: var(--amber); }
 .m-live .after.hard .label { color: var(--amber); }
-.m-live .after .slot { display: flex; margin-top: 0.4vh; }
-.m-live .after .go { height: 6.4vh; font-size: 2.8vh; }
+.m-live .slot { display: flex; margin-top: 0.4vh; }
+.m-live .go { height: 6.4vh; font-size: 2.8vh; }
 
 /* end of day */
 .m-eod { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.6vw; }
@@ -242,6 +251,7 @@ body[data-mode="live"] .key .name { font-size: 5vh; }
                 <div class="meta" id="nWhen"></div>
                 <div class="who" id="nWho"></div>
                 <div class="tags" id="nTags"></div>
+                <div class="also" id="nAlso"></div>
                 <div class="then"><span class="label" id="nThenLabel">After that</span><div class="rows" id="nRows"></div></div>
                 <div class="slot" id="nJoin"></div>
             </div>
@@ -258,6 +268,7 @@ body[data-mode="live"] .key .name { font-size: 5vh; }
                 <div class="title" id="sTitle"></div>
                 <div class="who" id="sWho"></div>
                 <div class="tags" id="sTags"></div>
+                <div class="also" id="sAlso"></div>
             </div>
             <div class="slot" id="sJoin"></div>
         </section>
@@ -269,6 +280,8 @@ body[data-mode="live"] .key .name { font-size: 5vh; }
                 <div class="prog"><i id="prog"></i></div>
                 <div class="title" id="lTitle"></div>
                 <div class="who" id="lWho"></div>
+                <div class="also" id="lAlso"></div>
+                <div class="slot" id="lJoin"></div>
             </div>
             <div class="card after" id="after">
                 <span class="label" id="aLabel">Then</span>
@@ -352,6 +365,15 @@ function tags(e) {
     if (e.meeting === false) h += '<span class="tag soft">No link</span>';
     return h;
 }
+// The other half of a double booking. The slot is rebuilt only when the
+// clash itself changes, so its JOIN survives the tick.
+function also(id, list, now) {
+    const o = list && list[0];
+    if (!o) { B.setHTML($(id), ''); return; }
+    const more = list.length > 1 ? ' +' + (list.length - 1) + ' more' : '';
+    B.setHTML($(id), '<span class="txt"><b>Double booked</b><i>' + esc(o.title || 'Untitled') + '</i> · ' + esc(B.tf(new Date(o.start))) + (o.tentative ? ' · not accepted' : ' · accepted') + more + '</span>' +
+        (B.joinable(o, now) ? '<button class="go" data-join="' + esc(o.joinURL) + '">JOIN THAT</button>' : ''));
+}
 const joinBtn = (e, now, text) => B.joinable(e, now) ? '<button class="go" data-join="' + esc(e.joinURL) + '">' + (text || 'JOIN') + '</button>' : '';
 
 // ---------------------------------------------------------------- modes
@@ -373,6 +395,7 @@ function renderFree(now, ag, today) {
     B.setHTML($('nWho'), who(nxt));
     B.setHTML($('nTags'), tags(nxt));
     B.setHTML($('nJoin'), nxt ? joinBtn(nxt, now, 'JOIN EARLY') : '');
+    also('nAlso', ag.nxtAlso, now);
     const rest = ag.evs.filter(e => e !== nxt && T(e) > t).slice(0, 3);
     $('nThenLabel').style.display = rest.length ? '' : 'none';
     B.setHTML($('nRows'), rest.map(e => '<div class="row"><b>' + esc((sameDay(new Date(e.start), now) ? '' : new Date(e.start).toLocaleDateString([], { weekday: 'short' }) + ' ') + B.tf(new Date(e.start))) + '</b><span>' + esc(e.title || 'Untitled') + '</span><em>' + (e.tentative ? 'not accepted' : e.people && e.people.count > 1 ? e.people.count + ' people' : '') + '</em></div>').join(''));
@@ -385,7 +408,9 @@ function renderFree(now, ag, today) {
     const key = today.map(e => e.start + e.end).join() + h0 + h1 + (nxt ? nxt.start : '') + Math.floor(t / MIN);
     if ($('dayTrack')._k === key) return;
     $('dayTrack')._k = key;
-    $('dayTrack').innerHTML = today.map(e => '<div class="ev' + (e.tentative ? ' tent' : '') + (e === nxt ? ' nxt' : '') + '" style="left:' + pct(T(e)) + '%;width:' + (pct(E(e)) - pct(T(e))).toFixed(2) + '%"></div>').join('') +
+    const hit = (a, b) => a !== b && T(a) < E(b) && E(a) > T(b), lane = new Map();
+    today.forEach((e, i) => { if (today.some(o => hit(e, o))) lane.set(e, today.slice(0, i).some(o => hit(e, o) && lane.get(o) === 0) ? 1 : 0); });
+    $('dayTrack').innerHTML = today.map(e => '<div class="ev' + (lane.has(e) ? ' l' + lane.get(e) : '') + (e.tentative ? ' tent' : '') + (e === nxt ? ' nxt' : '') + '" style="left:' + pct(T(e)) + '%;width:' + (pct(E(e)) - pct(T(e))).toFixed(2) + '%"></div>').join('') +
         '<div class="past" style="width:' + pct(t) + '%"></div><div class="now" style="left:' + pct(t) + '%"></div>';
     let hrs = '';
     for (let h = h0; h <= h1; h += (h1 - h0 > 12 ? 2 : 1)) hrs += '<span style="left:' + ((h - h0) / (h1 - h0) * 100).toFixed(2) + '%">' + ((h % 12) || 12) + (h < 12 || h === 24 ? 'a' : 'p') + '</span>';
@@ -399,6 +424,7 @@ function renderSoon(now, ag) {
     B.setText('sTitle', e.title || 'Untitled');
     B.setHTML($('sWho'), who(e));
     B.setHTML($('sTags'), tags(e));
+    also('sAlso', ag.nxtAlso, now);
     B.setHTML($('sJoin'), joinBtn(e, now) || '<div class="nojoin">No meeting link on this one</div>');
 }
 
@@ -409,7 +435,8 @@ function renderLive(now, ag) {
     B.setText('left', B.countdown(ag.left));
     $('prog').style.width = ((1 - ag.frac) * 100).toFixed(1) + '%';
     B.setText('lTitle', cur.title || 'Untitled');
-    B.setHTML($('lWho'), who(cur) + (B.joinable(cur, now) && cur.joinURL ? '' : ''));
+    B.setHTML($('lWho'), who(cur));
+    also('lAlso', ag.curAlso, now);
     // What comes after: a hard stop if the next one starts within five
     // minutes of this one ending, otherwise how long the gap is.
     const gap = nxt ? T(nxt) - E(cur) : Infinity, hard = gap <= BACK_TO_BACK;
@@ -420,8 +447,8 @@ function renderLive(now, ag) {
     B.setHTML($('aWho'), who(nxt));
     B.setHTML($('aTags'), tags(nxt));
     // Not joined yet? The current meeting's JOIN stays here for its first minutes.
-    const lateJoin = now.getTime() - T(cur) < 10 * MIN ? joinBtn(cur, now, 'JOIN NOW') : '';
-    B.setHTML($('aJoin'), lateJoin || (hard ? joinBtn(nxt, now, 'JOIN NEXT') : ''));
+    B.setHTML($('lJoin'), now.getTime() - T(cur) < 10 * MIN ? joinBtn(cur, now, 'JOIN NOW') : '');
+    B.setHTML($('aJoin'), hard ? joinBtn(nxt, now, 'JOIN NEXT') : '');
 }
 
 function renderEod(now, ag, today) {

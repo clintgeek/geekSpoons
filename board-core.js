@@ -75,9 +75,21 @@ window.Board = (function () {
     //   closing: the current meeting has five minutes or less left.
     B.agenda = (now) => {
         const t = now.getTime(), evs = B.timed();
-        const cur = evs.find(e => new Date(e.start) <= now && now < new Date(e.end));
-        const nxt = evs.find(e => new Date(e.start) > now);
-        const out = { evs, cur, nxt, frac: 0, closing: false, left: 0, until: 0 };
+        // Double bookings: a meeting you accepted outranks one you have not
+        // (tentative), and the rest of the clash is reported, not dropped.
+        //   cur: of everything in progress, accepted first, then earliest start.
+        //   nxt: the earliest start; among meetings starting within five
+        //        minutes of it, accepted first.
+        //   curAlso / nxtAlso: the other meetings overlapping cur / nxt.
+        const S = e => new Date(e.start).getTime(), E = e => new Date(e.end).getTime();
+        const rank = (a, b) => (a.tentative ? 1 : 0) - (b.tentative ? 1 : 0) || S(a) - S(b);
+        const running = evs.filter(e => S(e) <= t && t < E(e)).sort(rank);
+        const coming = evs.filter(e => S(e) > t);
+        const cur = running[0];
+        const nxt = coming.length ? coming.filter(e => S(e) - S(coming[0]) <= 5 * 60e3).sort(rank)[0] : undefined;
+        const clash = (x, pool) => x ? pool.filter(e => e !== x && e !== cur && S(e) < E(x) && E(e) > S(x)) : [];
+        const out = { evs, cur, nxt, frac: 0, closing: false, left: 0, until: 0,
+            curAlso: running.slice(1), nxtAlso: clash(nxt, coming) };
         if (cur) {
             const s = new Date(cur.start).getTime(), en = new Date(cur.end).getTime();
             out.left = en - t;

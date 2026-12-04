@@ -766,3 +766,4 @@ Hammerspoon has no calendar permission, so a small background app holds it.
 - `board-core.js` leaves `free` events out of the agenda: they are holds, not meetings.
 - Stop it: `launchctl bootout gui/$(id -u)/com.geekspoons.helper`. Remove it: also delete the LaunchAgent plist and the Application Support folder.
 - macOS may ask for calendar access again after a rebuild, because the signature is ad-hoc.
+- Double bookings (`B.agenda` in `board-core.js`): a meeting you accepted outranks a tentative one. `cur` is the accepted meeting among those in progress; `nxt` is the earliest start, accepted first among meetings starting within five minutes of it. The rest of the clash is in `curAlso` / `nxtAlso`. Brief shows it as a "Double booked" line with its own JOIN.
