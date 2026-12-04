@@ -25,6 +25,7 @@
    Yellow is the chrome, cyan is information, red is the mic and urgent
    unread and nothing else. A change of state jolts the picture for a third
    of a second (body.glitch, from board-core.js).
+   Five minutes out, the stage turns cyan: the incoming call.
    Gone from the old Neon: the job queue, the load readout, volume, output,
    SNAP and REC.
    Sizes are in vw / vh: the Fire lays the page out at 961x601. */
@@ -131,12 +132,23 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 .go { flex: none; padding: 0.2vh 2.2vw 0 1.6vw; background: var(--cy); color: var(--ink); font-weight: 700; letter-spacing: 0.22em; -webkit-clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
 .go:active { opacity: 0.7; }
 .slot { display: flex; }
-.card { min-width: 0; min-height: 0; overflow: hidden; padding: 1.2vh 1.2vw; border: 1px solid var(--line-hi); background: var(--panel); }
+.card { --edge: var(--line-hi); position: relative; min-width: 0; min-height: 0; overflow: hidden; padding: 1.4vh 1.4vw; background: var(--edge); -webkit-clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.card::before { content: ''; position: absolute; top: 1px; right: 1px; bottom: 1px; left: 1px; background: var(--panel); -webkit-clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.card > * { position: relative; }
+/* HUD furniture: brackets on the countdown, a ruler, a hatch, the objective */
+.hud { position: relative; align-self: flex-start; padding: 0.6vh 1.7vw 0.2vh 1.1vw; }
+.hud::before, .hud::after { content: ''; position: absolute; width: 1.4vw; height: 1.4vw; border: 2px solid var(--cy); }
+.hud::before { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+.hud::after { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+.ruler { flex: none; height: 6px; margin-top: 3px; background: repeating-linear-gradient(90deg, var(--line-hi) 0, var(--line-hi) 1px, transparent 1px, transparent 10px); }
+.hatch { height: 2.4vh; border-left: 3px solid var(--yl); background: repeating-linear-gradient(-45deg, var(--line) 0, var(--line) 2px, transparent 2px, transparent 7px); }
+.obj { font-family: var(--mono); font-size: 2.2vh; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.obj b { font-weight: 400; color: var(--cy); }
 .also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.4vh 0.8vw; border: 1px solid var(--yl); font-size: 2.4vh; color: var(--dim); }
 .also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .also .txt b { margin-right: 0.6vw; font-family: var(--mono); font-weight: 400; font-size: var(--small); letter-spacing: 0.12em; color: var(--yl); text-transform: uppercase; }
 .also .txt i { font-style: normal; color: var(--text); }
-.stage .mode .also .go { height: 4.4vh; padding: 0 1.4vw 0 1vw; font-size: 2.1vh; }
+.stage .mode .also .go { flex: none; height: 4.4vh; padding: 0 1.4vw 0 1vw; font-size: 2.1vh; --cut: 0.8vw; }
 .rows { display: grid; gap: 0.2vh; min-height: 0; overflow: hidden; }
 .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.9vw; align-items: baseline; font-size: 2.8vh; white-space: nowrap; text-transform: uppercase; }
 .row b { font-family: var(--mono); font-size: 2.1vh; font-weight: 400; color: var(--cy); }
@@ -146,7 +158,7 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 /* free */
 .m-free { grid-template-columns: auto minmax(0, 1fr); gap: 1.8vw; }
 .m-free .lead { display: flex; flex-direction: column; justify-content: center; gap: 1vh; min-width: 0; max-width: 30vw; }
-.m-free #freeFor { font-size: 18vh; }
+.m-free #freeFor { font-size: 16vh; }
 .m-free #freeFor small { font-size: 0.34em; margin-left: 0.1em; text-shadow: none; }
 .m-free .next { display: flex; flex-direction: column; gap: 0.7vh; }
 .m-free .next .title { font-size: 4.4vh; }
@@ -154,24 +166,33 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 .m-free .go { height: 6vh; font-size: 2.8vh; }
 
 /* soon */
-.m-soon { grid-template-columns: minmax(0, 1fr) 22vw; gap: 1.4vw; }
+.m-soon { grid-template-columns: minmax(0, 1fr) 22vw; gap: 1.4vw; padding: 1.2vh 1.4vw 1.6vh; background: var(--cy); color: var(--ink); --cut: 2.4vw; -webkit-clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); }
+.m-soon .label { background: var(--ink); color: var(--cy); }
+.m-soon .big { color: var(--ink); text-shadow: 0.3vw 0 0 rgba(255, 255, 255, 0.55); }
+.m-soon .hud::before, .m-soon .hud::after { border-color: var(--ink); }
+.m-soon .who, .m-soon .obj { color: rgba(10, 10, 8, 0.72); }
+.m-soon .who b, .m-soon .obj b, .m-soon .also .txt i { color: var(--ink); }
+.m-soon .tag.warn { background: var(--ink); color: var(--cy); }
+.m-soon .tag.soft, .m-soon .also { border-color: var(--ink); color: var(--ink); }
+.m-soon .also .txt b { color: var(--ink); }
+.m-soon .nojoin { border-color: var(--ink); color: var(--ink); }
 .m-soon .info { display: flex; flex-direction: column; justify-content: center; gap: 1vh; min-width: 0; }
-.m-soon #soonIn { font-size: 17vh; }
-.m-soon .title { font-size: 5vh; }
-.m-soon .go { flex: 1; font-size: 9vh; --cut: 3vw; padding: 0 3vw 0 0; }
+.m-soon #soonIn { font-size: 14vh; }
+.m-soon .title { font-size: 4.6vh; }
+.m-soon .go { flex: 1; font-size: 9vh; --cut: 3vw; padding: 0 3vw 0 0; background: var(--ink); color: var(--cy); }
 .m-soon .nojoin { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 1vw; border: 1px dashed var(--line-hi); font-family: var(--mono); font-size: 2.2vh; color: var(--dim); }
 
 /* live */
 .m-live { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.4vw; }
 .m-live .now { display: flex; flex-direction: column; justify-content: center; gap: 0.6vh; min-width: 0; }
-.m-live #left { font-size: 14vh; }
+.m-live #left { font-size: 12.5vh; }
 .m-live.closing #left { color: var(--text); }
 .m-live .bar2 { height: 1.2vh; background: var(--line); }
 .m-live .bar2 i { display: block; height: 100%; width: 0; background: var(--cy); }
 .m-live .title { font-size: 4vh; -webkit-line-clamp: 1; }
 .m-live .who { -webkit-line-clamp: 1; }
 .m-live .after { display: flex; flex-direction: column; justify-content: center; gap: 0.5vh; }
-.m-live .after.hard { border-color: var(--yl); }
+.m-live .after.hard { --edge: var(--yl); }
 .m-live .after .title { font-size: 3.6vh; -webkit-line-clamp: 1; }
 .m-live .after .who { -webkit-line-clamp: 1; }
 .m-live .go { height: 5.6vh; font-size: 2.6vh; }
@@ -198,17 +219,20 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 .music button:active { color: var(--yl); }
 .music .play { color: var(--yl); }
 .sigs { display: flex; gap: 6px; }
-.sig { display: flex; align-items: center; gap: 0.8vw; padding: 0 1vw; border: 1px solid var(--line-hi); font-family: var(--mono); font-size: var(--small); letter-spacing: 0.12em; color: var(--faint); text-transform: uppercase; white-space: nowrap; }
-.sig .c { min-width: 0.9em; text-align: center; font-family: var(--disp); font-weight: 700; font-size: 3.8vh; line-height: 1; letter-spacing: 0; }
-.sig .c:empty::before { content: '\00B7'; }
+.sig { display: flex; align-items: center; gap: 0.8vw; padding: 0 0.4vw 0 0.9vw; border-left: 3px solid var(--line-hi); background: var(--panel); font-size: 2.4vh; font-weight: 600; letter-spacing: 0.14em; color: var(--faint); text-transform: uppercase; white-space: nowrap; -webkit-clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.8vw), calc(100% - 0.8vw) 100%, 0 100%); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.8vw), calc(100% - 0.8vw) 100%, 0 100%); }
+.sig .c { min-width: 3.4vw; height: 4.4vh; padding: 0 0.6vw; display: flex; align-items: center; justify-content: center; font-size: 3.4vh; font-weight: 700; line-height: 1; letter-spacing: 0; }
+.sig .c:empty::before { content: '\2014'; font-size: 2vh; }
 .sig:active { background: var(--panel-hi); }
-.sig.attention { border-color: var(--cy); color: var(--text); }
-.sig.attention .c { color: var(--cy); }
-.sig.urgent { border-color: var(--red); background: var(--red); color: #fff; }
+.sig.attention { border-left-color: var(--yl); color: var(--text); }
+.sig.attention .c { background: var(--yl); color: var(--ink); }
+.sig.urgent { border-left-color: var(--red); color: var(--text); }
+.sig.urgent .c { background: var(--red); color: #fff; }
 
 /* ---- the three controls: always here, large only in a meeting ---- */
 .controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--gap); min-height: 0; }
-.key { display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; border: 2px solid var(--line-hi); background: var(--panel); transition: transform 0.06s; }
+.key { --edge: var(--line-hi); --face: var(--panel); position: relative; display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; background: var(--edge); transition: transform 0.06s; --cut: 1.9vw; -webkit-clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.key::before { content: ''; position: absolute; top: 2px; right: 2px; bottom: 2px; left: 2px; background: var(--face); -webkit-clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.key > * { position: relative; }
 .key:active { transform: scale(0.985); }
 .key i { font-size: 5.4vh; color: var(--yl); }
 .key .txt { display: flex; flex-direction: column; gap: 0.2vh; min-width: 0; text-align: left; }
@@ -218,16 +242,16 @@ body[data-mode="live"] .key { flex-direction: column; gap: 1vh; }
 body[data-mode="live"] .key i { font-size: 9vh; }
 body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
 body[data-mode="live"] .key .name { font-size: 5.2vh; }
-#mic.safe { border-color: var(--cy); }
+#mic.safe { --edge: var(--cy); }
 #mic.safe i { color: var(--cy); }
 /* push to talk is the solid yellow key */
-#talk { background: var(--yl); border-color: var(--yl); color: var(--ink); }
+#talk { --edge: var(--yl); --face: var(--yl); color: var(--ink); }
 #talk i, #talk .hint { color: var(--ink); }
-#mic.hot, #talk.hot { background: var(--red); border-color: var(--red); color: #fff; }
+#mic.hot, #talk.hot { --edge: var(--red); --face: var(--red); color: #fff; }
 #mic.hot i, #mic.hot .hint, #talk.hot i, #talk.hot .hint { color: rgba(255, 255, 255, 0.9); }
 #talk.hot { transform: scale(0.985); }
 /* camera on: cyan, because red belongs to the mic */
-#cam.hot { background: var(--cy); border-color: var(--cy); color: var(--ink); }
+#cam.hot { --edge: var(--cy); --face: var(--cy); color: var(--ink); }
 #cam.hot i, #cam.hot .hint { color: var(--ink); }
 
 /* ---- sheets: playlists and the design switcher (board-core.js) ---- */
@@ -274,9 +298,10 @@ body[data-mode="live"] .key .name { font-size: 5.2vh; }
             <section class="mode m-free">
                 <div class="lead">
                     <span class="label" id="freeLabel">Free for</span>
-                    <div class="big" id="freeFor"></div>
+                    <div class="hud"><div class="big" id="freeFor"></div></div>
                     <div class="meta" id="freeUntil"></div>
-                    <div class="also" id="fNow"></div>
+                    <div class="obj" id="objFree"></div>
+                    <div class="hatch"></div>
                 </div>
                 <div class="card next">
                     <span class="label cy">Next</span>
@@ -285,6 +310,7 @@ body[data-mode="live"] .key .name { font-size: 5.2vh; }
                     <div class="who" id="nWho"></div>
                     <div class="tags" id="nTags"></div>
                     <div class="also" id="nAlso"></div>
+                    <div class="also" id="fNow"></div>
                     <div class="then"><div class="rows" id="nRows"></div></div>
                     <div class="slot" id="nJoin"></div>
                 </div>
@@ -293,7 +319,8 @@ body[data-mode="live"] .key .name { font-size: 5.2vh; }
             <section class="mode m-soon">
                 <div class="info">
                     <span class="label" id="soonLabel">Starts in</span>
-                    <div class="big" id="soonIn"></div>
+                    <div class="hud"><div class="big" id="soonIn"></div></div>
+                    <div class="obj" id="objSoon"></div>
                     <div class="title" id="sTitle"></div>
                     <div class="who" id="sWho"></div>
                     <div class="tags" id="sTags"></div>
@@ -305,8 +332,9 @@ body[data-mode="live"] .key .name { font-size: 5.2vh; }
             <section class="mode m-live" id="mLive">
                 <div class="now">
                     <span class="label cy" id="liveLabel">Time left</span>
-                    <div class="big" id="left"></div>
-                    <div class="bar2"><i id="prog"></i></div>
+                    <div class="hud"><div class="big" id="left"></div></div>
+                    <div><div class="bar2"><i id="prog"></i></div><div class="ruler"></div></div>
+                    <div class="obj" id="objLive"></div>
                     <div class="title" id="lTitle"></div>
                     <div class="who" id="lWho"></div>
                     <div class="also" id="lAlso"></div>
@@ -391,6 +419,11 @@ B.render = (now) => {
     B.setText('hm', pad(now.getHours() % 12 || 12) + ':' + pad(now.getMinutes()));
     B.setText('ap', now.getHours() < 12 ? 'AM' : 'PM');
     B.setText('slabState', document.body.classList.contains('live') ? 'MIC LIVE' : STATE[v.mode]);
+    // The objective: one line of orders per mode.
+    const ag = v.ag, obj = (id, what) => B.setHTML($(id), 'OBJECTIVE // <b>' + what + '</b>');
+    obj('objFree', ag.skipped.length ? 'CALL WAITING' : ag.nxt && B.joinable(ag.nxt, now) ? 'GET READY' : 'STAND BY');
+    obj('objSoon', ag.late ? 'JOIN CALL, YOU ARE LATE' : 'JOIN CALL');
+    obj('objLive', !ag.cur ? 'ON CALL, OFF THE BOOKS' : ag.closing ? 'WRAP IT UP' : ag.curAlso.length ? 'ON CALL, DOUBLE BOOKED' : 'ON CALL');
     renderDay(now, v);
 };
 B.start();

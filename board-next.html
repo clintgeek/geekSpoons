@@ -20,7 +20,9 @@
    live or eod (see B.stage in board-core.js, which owns all of that logic
    and fills the stage's ids). In a meeting the controls double in height and
    the dial gives up the room.
-   The dial is this design's own: the hand is the time, the rim arcs are the
+   The dial is the main readout: its centre carries the countdown and the
+   meeting it is for, and the stage beside it is the detail (who, what is
+   after). The hand is the time, the rim arcs are the
    next eleven hours (hatched when you have not accepted), and the inner ring
    is the meeting running down or the next one closing in.
    Gone from the old Next: the agenda list, volume, output, SNAP and REC.
@@ -94,10 +96,14 @@ body.lost .link .dot { background: none; border: 1px solid var(--amber); }
 .dial .hand { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
 .dial .prog { fill: none; stroke: var(--acc); stroke-width: 5; stroke-linecap: round; }
 .core { position: absolute; top: 50%; left: 50%; width: 66%; transform: translate(-50%, -50%); text-align: center; }
-.core .time { font-size: 13vh; font-weight: 600; line-height: 0.95; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-body[data-mode="live"] .core .time { font-size: 9.6vh; }
+.core .time { font-size: 11.5vh; font-weight: 600; line-height: 0.95; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+body[data-mode="live"] .core .time { font-size: 8.4vh; }
 .core .time .sec { font-family: var(--mono); font-size: 0.2em; font-weight: 500; color: var(--dim); margin-left: 0.3em; letter-spacing: 0.05em; }
-.core .note { margin-top: 1.2vh; font-family: var(--mono); font-size: var(--small); font-weight: 700; letter-spacing: 0.18em; color: var(--acc); white-space: nowrap; }
+.core .count { margin-top: 1.2vh; font-family: var(--mono); font-size: 5.4vh; font-weight: 700; line-height: 1; color: var(--acc); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; white-space: nowrap; }
+.core .count .k { display: block; margin-bottom: 0.5vh; font-size: var(--small); letter-spacing: 0.18em; color: var(--dim); }
+.core .count.closing { color: var(--text); }
+.core .what { margin-top: 0.8vh; font-size: 2.3vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body[data-mode="live"] .core .count { font-size: 4.6vh; }
 
 /* ---- the stage: one section per mode (filled by B.stage) ---- */
 .stage { position: relative; min-height: 0; min-width: 0; }
@@ -129,7 +135,8 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 .row em { font-style: normal; font-family: var(--mono); font-size: var(--small); color: var(--dim); }
 
 /* free */
-.m-free { grid-template-rows: auto minmax(0, 1fr); gap: 1.4vh; }
+.m-free { grid-template-rows: minmax(0, 1fr); }
+.m-free .next .head { display: flex; justify-content: space-between; }
 .m-free .lead { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.4vw; row-gap: 0.6vh; align-items: end; min-width: 0; }
 .m-free .lead .label { grid-column: 1 / 3; }
 .m-free #freeFor { font-size: 15vh; }
@@ -138,15 +145,16 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 .m-free .lead .also { grid-column: 1 / 3; }
 .m-free .next { display: flex; flex-direction: column; gap: 0.7vh; }
 .m-free .next .label { color: var(--dim); }
-.m-free .next .title { font-size: 4vh; }
-.m-free .next .then { margin-top: auto; padding-top: 0.8vh; border-top: 1px solid var(--line); }
+.m-free .next .title { font-size: 5vh; }
+.m-free .next .row { height: 5.4vh; align-items: center; border-top: 1px solid var(--line); font-size: 2.6vh; }
+.m-free .next .then { margin-top: auto; }
 .m-free .next .go { height: 6.4vh; font-size: 2.4vh; }
 
 /* soon */
 .m-soon { grid-template-columns: minmax(0, 1fr) 21vw; gap: 1.4vw; }
 .m-soon .info { display: flex; flex-direction: column; justify-content: center; gap: 1vh; min-width: 0; }
 .m-soon #soonIn { font-size: 14vh; }
-.m-soon .title { font-size: 4.6vh; }
+.m-soon .title { font-size: 6.4vh; -webkit-line-clamp: 3; }
 .m-soon .go { flex: 1; font-size: 6.4vh; border-radius: var(--r); }
 .m-soon .nojoin { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 1vw; border: 2px dashed var(--line-hi); border-radius: var(--r); font-size: 2.4vh; color: var(--dim); }
 
@@ -157,8 +165,8 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 .m-live.closing #left { color: var(--text); }
 .m-live .bar2 { height: 1vh; background: var(--panel-hi); border-radius: 0.5vh; overflow: hidden; }
 .m-live .bar2 i { display: block; height: 100%; width: 0; background: var(--acc); }
-.m-live .title { font-size: 3.6vh; -webkit-line-clamp: 1; }
-.m-live .who { -webkit-line-clamp: 1; }
+.m-live .title { font-size: 5vh; -webkit-line-clamp: 2; }
+.m-live .who { -webkit-line-clamp: 2; }
 .m-live .after { display: flex; flex-direction: column; justify-content: center; gap: 0.6vh; }
 .m-live .after .label { color: var(--dim); }
 .m-live .after.hard { border-color: var(--amber); }
@@ -257,20 +265,16 @@ body[data-mode="live"] .key .name { font-size: 4.2vh; }
             </svg>
             <div class="core">
                 <div class="time"><span id="hm">--:--</span><span class="sec" id="sec"></span></div>
-                <div class="note" id="dialNote"></div>
+                <div class="count" id="count"></div>
+                <div class="what" id="what"></div>
             </div>
         </section>
 
         <div class="stage">
             <section class="mode m-free">
-                <div class="lead">
-                    <span class="label" id="freeLabel">Free for</span>
-                    <div class="big" id="freeFor"></div>
-                    <div class="meta" id="freeUntil"></div>
-                    <div class="also" id="fNow"></div>
-                </div>
                 <div class="panel card next">
-                    <span class="label">Next</span>
+                    <div class="head"><span class="label">Agenda</span><span class="label" id="freeUntil"></span></div>
+                    <div class="also" id="fNow"></div>
                     <div class="title" id="nTitle"></div>
                     <div class="meta" id="nWhen"></div>
                     <div class="who" id="nWho"></div>
@@ -284,7 +288,6 @@ body[data-mode="live"] .key .name { font-size: 4.2vh; }
             <section class="mode m-soon">
                 <div class="info">
                     <span class="label" id="soonLabel">Starts in</span>
-                    <div class="big" id="soonIn"></div>
                     <div class="title" id="sTitle"></div>
                     <div class="who" id="sWho"></div>
                     <div class="tags" id="sTags"></div>
@@ -296,8 +299,6 @@ body[data-mode="live"] .key .name { font-size: 4.2vh; }
             <section class="mode m-live" id="mLive">
                 <div class="now">
                     <span class="label" id="liveLabel">Time left</span>
-                    <div class="big" id="left"></div>
-                    <div class="bar2"><i id="prog"></i></div>
                     <div class="title" id="lTitle"></div>
                     <div class="who" id="lWho"></div>
                     <div class="also" id="lAlso"></div>
@@ -381,12 +382,21 @@ function arcPath(r, a0, a1) {
     $('ticks').innerHTML = s;
 })();
 
-const NOTE = { free: 'CLEAR', soon: 'UP NEXT', live: 'ON CALL', eod: 'DONE' };
 function renderDial(now, v) {
     const t = now.getTime(), ag = v.ag;
     B.setText('hm', B.hm(now));
     B.setText('sec', pad(now.getSeconds()));
-    B.setText('dialNote', NOTE[v.mode] || '');
+    // The centre of the dial is the main readout: what the clock is counting
+    // to, and the meeting it is counting for.
+    const count = $('count');
+    let k = 'CLEAR', val = '', what = 'Nothing on the calendar';
+    if (v.mode === 'live' && ag.cur) { k = ag.closing ? 'WRAP UP' : 'ENDS IN'; val = B.countdown(ag.left); what = ag.cur.title || 'Untitled'; }
+    else if (v.mode === 'live') { k = 'ON A CALL'; val = B.countdown(ag.callSince ? t - ag.callSince : 0); what = 'Nothing scheduled'; }
+    else if (ag.late) { k = 'STARTED'; val = B.countdown(t - new Date(ag.late.start).getTime()); what = ag.late.title || 'Untitled'; }
+    else if (ag.nxt) { k = v.mode === 'soon' ? 'STARTS IN' : 'FREE FOR'; val = v.mode === 'soon' || ag.until < 3600e3 ? B.countdown(ag.until) : B.spanText(ag.until); what = ag.nxt.title || 'Untitled'; }
+    B.setHTML(count, '<span class="k">' + k + '</span>' + val);
+    count.className = 'count' + (ag.cur && ag.closing ? ' closing' : '');
+    B.setText('what', what);
 
     const a = angleOf(now), p0 = polar(150, a), p1 = polar(194, a), hand = $('hand');
     hand.setAttribute('x1', p0[0].toFixed(1)); hand.setAttribute('y1', p0[1].toFixed(1));
