@@ -292,6 +292,7 @@ The board has several designs. Tap the **GEEKSPOONS** wordmark in the top-left c
 | Nixie | `/nixie` | Six glowing tubes for the time on a walnut and brass base, with the countdown on four smaller tubes |
 | Quartz | `/quartz` | 80s digital watch. The one light board: a grey-green LCD with seven-segment digits, annunciators, and a dot-matrix line for the meeting in focus; the LCD turns red when the mic is live |
 | Basecamp | `/basecamp` | Lakeside camp as a park poster. Sky follows the time of day and the weather line; campfire is the mic (embers muted, red blaze live); a boat crosses the lake as a meeting runs; a bobber twitches inside ten minutes and goes under at start. A trail sign carries the clock, meeting in focus and countdown |
+| Arkansas | `/arkansas` | Exhibition piece: an Ozarks poster with the state flag's diamond in the sky. Diamond holds the clock; the flag's four stars are the unread counts; the 25 band stars meter the meeting (or the last 25 minutes before one); mic live turns the landscape flag red. The crag holds the meeting in focus, each ridge a later meeting, the canoe tracks the song, a mockingbird lands when the camera is on |
 
 Every design keeps MIC, PUSH TO TALK and CAMERA in the same place along the bottom, shows the clock permanently, and marks a live mic across the whole screen. A JOIN control appears on a meeting that is running or starts within 15 minutes.
 
@@ -491,7 +492,7 @@ Debug endpoint showing cached attention state and window titles for Outlook, Tea
 | `GET /terminal` | Board design "Terminal" (`board-terminal.html`) |
 | `GET /halo` | Board design "Halo" (`board-halo.html`) |
 | `GET /neon` | Board design "Neon" (`board-neon.html`) |
-| `GET /guide`, `/cluster`, `/wasteland`, `/nixie`, `/quartz`, `/basecamp` | The other board designs (`board-<id>.html`) |
+| `GET /guide`, `/cluster`, `/wasteland`, `/nixie`, `/quartz`, `/basecamp`, `/arkansas` | The other board designs (`board-<id>.html`) |
 | `GET /classic` | The original dashboard (`index.html` + `app.css` + `app.js`); not in the switcher |
 | `GET /<id>` | Any other `board-<id>.html` in the config directory |
 | `GET /api/boards` | The designs and skins found on disk (feeds the switcher) |
@@ -518,7 +519,7 @@ Debug endpoint showing cached attention state and window titles for Outlook, Tea
 ├── board-halo.html       # Board design "Halo": plain words + day arc
 ├── board-neon.html       # Board design "Neon": yellow slab street-tech HUD
 ├── board-guide.html, board-cluster.html,
-│   board-wasteland.html, board-nixie.html, board-quartz.html, board-basecamp.html   # More board designs (see Board Designs)
+│   board-wasteland.html, board-nixie.html, board-quartz.html, board-basecamp.html, board-arkansas.html   # More board designs (see Board Designs)
 ├── index.html            # Original dashboard, now served at /classic
 ├── attention.lua         # Attention provider registry + background cache
 ├── camera.lua            # Camera status via hs.camera (polls every 5s)
