@@ -652,7 +652,14 @@ window.Board = (function () {
             ag.cur = undefined;
         }
         const mode = ag.cur || ag.inCall ? 'live' : ag.late || (ag.nxt && ag.until <= SOON) ? 'soon' : !moreToday && !ag.skipped.length && now.getHours() >= EOD_HOUR ? 'eod' : 'free';
-        if (document.body.getAttribute('data-mode') !== mode) document.body.setAttribute('data-mode', mode);
+        const was = document.body.getAttribute('data-mode-set');
+        if (was !== mode) {
+            document.body.setAttribute('data-mode', mode);
+            document.body.setAttribute('data-mode-set', mode);
+            // A change of mode is a change of state: designs that style
+            // body.glitch flicker. Not on the first paint.
+            if (was) B.glitch();
+        }
         if (mode === 'live') stageLive(now, ag);
         else if (mode === 'soon') stageSoon(now, ag);
         else if (mode === 'eod') stageEod(now, ag, today);

@@ -82,8 +82,22 @@ body.lost .link .dot { background: none; border: 1px solid var(--yl); }
 body.live .frame { opacity: 1; }
 
 .main { display: grid; grid-template-columns: 27vw minmax(0, 1fr); gap: 1.8vw; min-height: 0; min-width: 0; }
-body.glitch .stage { transform: translateX(0.7vw) skewX(-3deg); }
-body.glitch .slab { transform: translateX(-0.4vw); }
+/* glitch: a third of a second of torn signal while board-core.js holds
+   body.glitch -- mic live or cold, a meeting starting or ending, a call */
+@keyframes jolt {
+    0% { transform: none; }
+    20% { transform: translate(-7px, 0) skewX(-3deg); }
+    40% { transform: translate(6px, -2px); }
+    60% { transform: translate(-3px, 1px) skewX(2deg); }
+    80% { transform: translate(2px, 0); }
+    100% { transform: none; }
+}
+body.glitch .main, body.glitch .controls { animation: jolt 0.32s steps(1) 1; }
+body.glitch .big, body.glitch .slab .hm { text-shadow: 9px 0 0 var(--cy), -9px 0 0 rgba(255, 255, 255, 0.7); }
+.tear { position: fixed; z-index: 45; display: none; pointer-events: none; }
+.tear.a { top: 31%; left: 0; right: 0; height: 6px; background: var(--cy); }
+.tear.b { top: 67%; left: 28%; right: 0; height: 1.09vw; background: var(--yl); }
+body.glitch .tear { display: block; }
 
 /* ---- the slab: clock and day, black on yellow ---- */
 .slab { display: flex; flex-direction: column; justify-content: space-between; gap: 0.6vh; min-height: 0; overflow: hidden; padding: 1.4vh 1.4vw 1.6vh; background: var(--slab); color: var(--ink); -webkit-clip-path: polygon(0 0, 100% 0, 100% calc(100% - 2.6vw), calc(100% - 2.6vw) 100%, 0 100%); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 2.6vw), calc(100% - 2.6vw) 100%, 0 100%); }
@@ -229,6 +243,7 @@ body[data-mode="live"] .key .name { font-size: 5.2vh; }
 </head>
 <body data-mode="free">
 <div class="frame"></div>
+<div class="tear a"></div><div class="tear b"></div>
 <div class="call" id="call"><span id="callWhen"></span><b id="callTitle"></b><button id="callJoin"></button></div>
 
 <div class="deck">
