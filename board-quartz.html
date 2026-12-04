@@ -2,7 +2,7 @@
 <html lang="en" data-board="quartz">
 <head>
 <meta charset="UTF-8">
-<meta name="board" content="Quartz|80s digital watch">
+<meta name="board" content="Quartz|80s digital watch (v2)">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B0B0C">
@@ -14,22 +14,24 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=DotGothic16&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
 <style>
-/* GeekSpoons board: Quartz.
-   A 1980s digital wristwatch face blown up to fill the tablet. The one light
-   board: a grey-green reflective LCD with dark seven-segment digits (drawn
-   here in SVG, faint unlit "88:88" ghosts behind them) set in a black resin
-   case with printed lettering, a thin blue ring line and orange print.
-   The LCD is split by printed lines into zones: day/date and annunciators,
-   the time, a row-of-blocks graph and a day map, and a dot-matrix line with
-   the meeting in focus. When the mic is live the backlight comes on in red.
-   Red is the mic and urgent unread and nothing else.
-   A change of state (mic, meeting, call) runs a lamp test: every segment
-   lights for a third of a second, the way the watch did when you changed
-   its battery.
-   Markup, CSS and the drawing code live here; everything that talks to the
-   Mac is in board-core.js. No blur, no animation; the colon blinks from the
-   render loop. Sizes are in vw / vh: the Fire lays the page out at 961x601.
-   Only hairlines, the top bar and the smallest text stay in px. */
+/* GeekSpoons board: Quartz, on the v2 system.
+   A 1980s digital wristwatch face blown up to fill the tablet: a grey-green
+   reflective LCD with dark seven-segment digits (drawn here in SVG, faint
+   unlit ghosts behind them) in a black resin case with printed lettering.
+   The LCD is now the whole display, and it is reactive. It has two
+   seven-segment readouts, like a dual-time watch: the time on the left, and
+   on the right a register that shows whatever matters in the current mode
+   (free for, starts in, time left, on a call, tomorrow's first meeting),
+   named by the annunciators above it. Under them one row of blocks (the day,
+   or the meeting running down) and a dot-matrix zone with the meeting.
+   body[data-mode] is free, soon, live or eod; B.stage (board-core.js) owns
+   that logic and fills the dot-matrix zone's ids. In a meeting the pushers
+   double in height and the printed lettering makes way.
+   When the mic is live the backlight comes on in red. Red is the mic and
+   urgent unread and nothing else. A change of state runs a lamp test: every
+   segment lights for a third of a second.
+   Gone from the old Quartz: the alarm list, volume, output, SNAP and REC.
+   Sizes are in vw / vh: the Fire lays the page out at 961x601. */
 :root {
     --case: #0b0b0c;
     --case2: #141416;
@@ -42,7 +44,6 @@
     --yel: #f2c33a;
     --blue: #3a7be2;
     --red: #ff2e3a;
-    /* the small LCD windows on the case */
     --mini-a: #b9c4a8;
     --mini-b: #a3af90;
     --mini-ink: #1b2217;
@@ -51,22 +52,24 @@
     --dot: 'DotGothic16', ui-monospace, Menlo, monospace;
     --small: max(11px, 1.15vw);
     --gap: 12px;
+    --ctl: 15vh;
 }
+body[data-mode="live"] { --ctl: 30vh; }
+body[data-mode="eod"] { --ctl: 12vh; }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--case); }
 body { color: var(--print); font-family: var(--disp); font-weight: 600; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.label { font-family: var(--disp); font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--org); text-transform: uppercase; }
-.prt { display: block; font-size: var(--small); font-weight: 700; letter-spacing: 0.22em; color: var(--org); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.label { font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--org); text-transform: uppercase; }
 
-.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr); gap: var(--gap); }
+.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 7.4vh var(--ctl); gap: var(--gap); }
 
 /* ---- top bar ---- */
 .bar { display: flex; align-items: center; gap: 1.4vw; min-width: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.16em; color: var(--print-dim); text-transform: uppercase; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .bar .mark { align-self: stretch; display: flex; align-items: center; color: var(--print); font-size: 14px; font-weight: 700; letter-spacing: 0.32em; cursor: pointer; }
 .bar .mark::after { content: '\25BE'; margin-left: 6px; color: var(--org); }
 .bar .spacer { flex: 1; }
-.bar #wx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar #wx { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--print); }
 .bar .air { display: none; align-items: center; padding: 2px 10px 1px; background: var(--red); color: #fff; font-weight: 700; letter-spacing: 0.3em; }
 body.live .bar .air { display: flex; }
 body.live .bar { border-bottom-color: var(--red); }
@@ -77,12 +80,8 @@ body.lost .link .dot { background: var(--org); }
 .frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 4px var(--red); opacity: 0; transition: opacity 0.12s; }
 body.live .frame { opacity: 1; }
 
-.main { display: grid; grid-template-columns: minmax(0, 1fr) 25vw; gap: 1.6vw; min-height: 0; min-width: 0; }
-/* left column: the watch with its three pushers underneath */
-.left { display: grid; grid-template-rows: minmax(0, 1fr) 24vh; gap: var(--gap); min-height: 0; min-width: 0; }
-
 /* ---- the watch: printed case, blue ring, LCD ---- */
-.watch { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.7vh; min-height: 0; min-width: 0; padding-top: 0.6vh; }
+.watch { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.6vh; min-height: 0; min-width: 0; padding-top: 0.4vh; }
 .print { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1vw; font-size: var(--small); font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; white-space: nowrap; min-width: 0; }
 .print > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .print .pk { color: var(--print-dim); }
@@ -90,16 +89,17 @@ body.live .frame { opacity: 1; }
 .print .ctr { text-align: center; color: var(--yel); }
 .print .ctr b { color: var(--print); font-weight: 700; letter-spacing: 0.34em; margin-right: 0.8vw; }
 .print .ctr em { font-style: normal; color: var(--print); }
-.bezel { min-height: 0; padding: 0.9vh 0.9vw; background: var(--case2); border: 1px solid var(--line); border-radius: 1.6vw; }
-.ring { height: 100%; padding: 0.8vh 0.8vw; border: 2px solid var(--blue); border-radius: 1.1vw; }
+body[data-mode="live"] .print { display: none; }
+.bezel { min-height: 0; padding: 0.8vh 0.7vw; background: var(--case2); border: 1px solid var(--line); border-radius: 1.6vw; }
+.ring { height: 100%; padding: 0.7vh 0.6vw; border: 2px solid var(--blue); border-radius: 1.1vw; }
 body.lost .ring { border-color: var(--org); }
 
 /* The LCD. Its own colours, so the backlight can change without touching the case. */
 .lcd {
     --lcd-a: #b7c2a4; --lcd-b: #9aa786;
     --ink: #1a2116; --ghost: rgba(26, 33, 22, 0.085); --ghost-t: rgba(26, 33, 22, 0.2); --shade: rgba(26, 33, 22, 0.13);
-    height: 100%; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
-    padding: 0.8vh 1.6vw 0.6vh; border-radius: 0.5vw; color: var(--ink);
+    height: 100%; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; overflow: hidden;
+    padding: 0.7vh 1.4vw 0.6vh; border-radius: 0.5vw; color: var(--ink);
     background: linear-gradient(172deg, var(--lcd-a) 0%, var(--lcd-b) 100%);
     box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
 }
@@ -110,112 +110,127 @@ body.lost .lcd { --lcd-a: #a9ad9f; --lcd-b: #8f9486; --ink: rgba(26, 33, 22, 0.4
 .lz { min-width: 0; }
 
 /* top strip: day, date, annunciators, mic flag */
-.top { display: flex; align-items: center; gap: 1.6vw; padding-bottom: 0.7vh; border-bottom: 2px solid var(--ghost-t); }
+.top { display: flex; align-items: center; gap: 1.6vw; padding-bottom: 0.6vh; border-bottom: 2px solid var(--ghost-t); }
 .dd { display: flex; align-items: center; gap: 1.2vw; flex: none; }
-.dow { font-family: var(--dot); font-size: 6vh; line-height: 1; letter-spacing: 0.06em; }
-.anns { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 0.3vh 1.2vw; }
+.dow { font-family: var(--dot); font-size: 5vh; line-height: 1; letter-spacing: 0.06em; }
+.anns { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0.3vh 1.2vw; }
 .ann { display: flex; align-items: center; gap: 3px; font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; line-height: 1.1; color: var(--ghost-t); white-space: nowrap; }
-.ann i { font-size: 1.1em; }
 .ann.on { color: var(--ink); }
-.micf { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.3vh; }
+.micf { flex: none; display: flex; align-items: center; gap: 0.6vw; }
 .micf .ann { color: var(--ink); }
-.micf div { display: flex; gap: 0.6vw; }
-.flag { padding: 0.3vh 0.8vw 0.2vh; font-size: 2.7vh; font-weight: 700; letter-spacing: 0.14em; line-height: 1.1; color: var(--ghost-t); border: 2px solid var(--ghost-t); white-space: nowrap; }
+.flag { padding: 0.3vh 0.8vw 0.2vh; font-size: 2.6vh; font-weight: 700; letter-spacing: 0.14em; line-height: 1.1; color: var(--ghost-t); border: 2px solid var(--ghost-t); white-space: nowrap; }
 #aMUTE { background: var(--ink); border-color: var(--ink); color: var(--lcd-a); }
 body.live #aMUTE { background: none; border-color: var(--ghost-t); color: var(--ghost-t); }
 body.live #aAIR { background: var(--ink); border-color: var(--ink); color: var(--lcd-a); }
 
-/* the time */
-.time { display: flex; align-items: center; justify-content: center; gap: 1.4vw; min-height: 0; overflow: hidden; }
-.ampm { display: flex; flex-direction: column; gap: 0.6vh; align-self: flex-start; margin-top: 2.4vh; }
-.ampm .ann { font-size: 2.4vh; }
-.secs { display: flex; flex-direction: column; align-items: flex-start; gap: 0.8vh; align-self: flex-end; margin-bottom: 2.4vh; }
-.secs .ann { font-size: var(--small); }
+/* the two readouts: the time, and the register */
+.mid { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2vw; min-height: 0; overflow: hidden; }
+.time { display: flex; align-items: center; gap: 1vw; min-width: 0; }
+.ampm { display: flex; flex-direction: column; gap: 0.6vh; align-self: flex-start; margin-top: 1.6vh; }
+.ampm .ann { font-size: 2.2vh; }
+.secs { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6vh; align-self: flex-end; margin-bottom: 1.4vh; }
+body[data-mode="live"] .secs { display: none; }
+.reg { display: flex; flex-direction: column; align-items: flex-end; gap: 0.6vh; min-width: 0; padding-left: 2vw; border-left: 2px solid var(--ghost-t); }
+.reg .rann { display: flex; gap: 1vw; flex-wrap: wrap; justify-content: flex-end; }
+.reg .rann .ann { font-size: 2.3vh; letter-spacing: 0.14em; }
+.reg .rann .ann:not(.on) { display: none; }
+.reg .rrow { display: flex; align-items: flex-end; gap: 0.8vw; }
+.reg .runit { padding-bottom: 0.6vh; font-size: 2.3vh; font-weight: 700; letter-spacing: 0.14em; white-space: nowrap; }
 .seven { display: block; flex: none; }
 .seven .gh { fill: var(--ghost); }
 .seven .lt { fill: var(--ink); }
 .seven .sh { fill: var(--shade); }
 .seven .lt.off { fill: var(--ghost); }
 
-/* the graphs: meeting progress as a row of blocks, and the day */
-.graphs { display: grid; gap: 0.7vh; padding: 0.8vh 0; border-top: 2px solid var(--ghost-t); }
-.gr { display: grid; grid-template-columns: 3.8vw minmax(0, 1fr) 5.8vw; align-items: center; gap: 0.8vw; }
+/* one row of blocks: the day, or the meeting running down */
+.graphs { padding: 0.7vh 0; border-top: 2px solid var(--ghost-t); }
+.gr { display: grid; grid-template-columns: 4.4vw minmax(0, 1fr) 6.4vw; align-items: center; gap: 0.8vw; }
 .gl, .gv { font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; line-height: 1; white-space: nowrap; overflow: hidden; }
 .gv { text-align: right; }
-.blocks { display: flex; gap: 2px; height: 1.9vh; min-width: 0; }
+.blocks { display: flex; gap: 2px; height: 1.8vh; min-width: 0; }
 .blocks s { flex: 1; min-width: 0; background: var(--ghost); }
 .blocks s.on { background: var(--ink); }
-.blocks s.now { box-shadow: inset 0 0 0 2px var(--ink); }
-.blocks s.on.now { background: var(--ink); box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink); }
+.blocks s.half { background: repeating-linear-gradient(90deg, var(--ink) 0, var(--ink) 2px, transparent 2px, transparent 4px); }
+.blocks s.now { box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink); }
 
-/* the dot-matrix line: the meeting in focus */
-.mx { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 1.2vw; min-height: 7.2vh; padding: 0.6vh 0 0.2vh; border-top: 2px solid var(--ghost-t); }
-.mxk { padding: 0.3vh 0.7vw 0.2vh; background: var(--ink); color: var(--lcd-a); font-size: 2.2vh; font-weight: 700; letter-spacing: 0.16em; line-height: 1.1; white-space: nowrap; }
-.mxt, .mxc { font-family: var(--dot); font-size: 4.3vh; line-height: 1.2; white-space: nowrap; }
-.mxt { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; letter-spacing: 0.04em; }
-.mxc { letter-spacing: 0.02em; }
-.mxj:empty { display: none; }
-.join { display: block; padding: 1.3vh 2vw 1.1vh; background: var(--ink); color: var(--lcd-a); font-size: 2.8vh; font-weight: 700; letter-spacing: 0.22em; line-height: 1; border-radius: 0.4vw; }
-.join:active { opacity: 0.7; }
+/* the dot-matrix zone: one section per mode (filled by B.stage) */
+.mx { padding-top: 0.6vh; border-top: 2px solid var(--ghost-t); }
+.mode { display: none; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4vh 1.4vw; align-items: center; min-width: 0; }
+body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: grid; }
+.mode .txt { display: grid; gap: 0.3vh; min-width: 0; }
+.ln { display: flex; align-items: center; gap: 1vw; min-width: 0; white-space: nowrap; }
+.chip { flex: none; padding: 0.3vh 0.7vw 0.2vh; background: var(--ink); color: var(--lcd-a); font-size: 2.1vh; font-weight: 700; letter-spacing: 0.16em; line-height: 1.1; text-transform: uppercase; }
+.title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--dot); font-size: 4.1vh; line-height: 1.15; letter-spacing: 0.03em; text-transform: uppercase; }
+.meta { flex: none; font-family: var(--dot); font-size: 2.8vh; line-height: 1.15; }
+.who { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.6vh; font-weight: 600; letter-spacing: 0.04em; line-height: 1.2; }
+.who b { font-weight: 700; }
+.tags { flex: none; display: flex; gap: 0.6vw; }
+.tags:empty, .slot:empty, .also:empty { display: none; }
+.tag { padding: 0.2vh 0.6vw 0.1vh; font-size: 2vh; font-weight: 700; letter-spacing: 0.12em; line-height: 1.15; text-transform: uppercase; white-space: nowrap; }
+.tag.warn { background: var(--ink); color: var(--lcd-a); }
+.tag.soft { border: 2px solid var(--ghost-t); }
+.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.2vh 0.6vw; border: 2px solid var(--ink); font-size: 2.3vh; font-weight: 600; }
+.also .txt { display: block; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .txt b { margin-right: 0.6vw; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.also .txt i { font-style: normal; font-family: var(--dot); text-transform: uppercase; }
+.go { display: block; padding: 0 2vw; height: 7.4vh; background: var(--ink); color: var(--lcd-a); font-size: 3.4vh; font-weight: 700; letter-spacing: 0.2em; line-height: 1; border-radius: 0.4vw; white-space: nowrap; }
+.go:active { opacity: 0.7; }
+.lcd .also .go { height: 3.8vh; padding: 0 1vw; font-size: 2vh; }
+.m-soon .go { height: 11vh; padding: 0 4vw; font-size: 6vh; }
+.nojoin { font-size: 2.2vh; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.6; }
+.stats { display: flex; gap: 2vw; white-space: nowrap; font-size: 2.3vh; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.stats b { font-family: var(--dot); font-weight: 400; font-size: 3.2vh; letter-spacing: 0.02em; margin-right: 0.4vw; }
+.rows { display: grid; gap: 0.2vh; min-width: 0; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1vw; align-items: baseline; white-space: nowrap; font-family: var(--dot); font-size: 2.9vh; line-height: 1.15; text-transform: uppercase; }
+.row b { font-weight: 400; }
+.row span { overflow: hidden; text-overflow: ellipsis; }
+.row em { font-style: normal; font-family: var(--disp); font-size: 2vh; font-weight: 700; letter-spacing: 0.1em; }
 
 /* lamp test on a change of state: every segment and flag on, briefly */
 body.glitch .seven .gh, body.glitch .seven .lt.off { fill: var(--ink); }
-body.glitch .lcd .ann, body.glitch .lcd .flag { color: var(--ink); border-color: var(--ink); }
+body.glitch .lcd .ann, body.glitch .lcd .flag { display: flex; color: var(--ink); border-color: var(--ink); }
 body.glitch .blocks s { background: var(--ink); }
 
-/* ---- right side of the case: signals, alarm list, stereo ---- */
-.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr) 24vh; gap: 1.4vh; min-height: 0; min-width: 0; padding-top: 0.6vh; }
-.sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8vh 0.8vw; margin-top: 0.5vh; }
-.sig { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; text-align: left; }
-.sig b { font-size: var(--small); font-weight: 700; letter-spacing: 0.16em; color: var(--print-dim); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sig .c { position: relative; display: block; height: 4.9vh; padding: 0 0.8vw; border: 1px solid var(--line-hi); border-radius: 0.35vw; background: linear-gradient(172deg, var(--mini-a), var(--mini-b)); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2); font-family: var(--dot); font-size: 3.5vh; line-height: 4.7vh; text-align: right; color: var(--mini-ink); white-space: nowrap; overflow: hidden; }
-.sig .c::before { content: '888'; position: absolute; right: 0.8vw; top: 0; color: var(--mini-ghost); }
-.sig:active .c { border-color: var(--print); }
+/* the incoming-call banner is redundant here: "soon" is the same job */
+.call { display: none !important; }
+
+/* ---- strip: stereo and signal monitor, as small LCD windows ---- */
+.strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.6vw; min-height: 0; min-width: 0; }
+.win { border: 1px solid var(--line-hi); border-radius: 0.35vw; background: linear-gradient(172deg, var(--mini-a), var(--mini-b)); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2); color: var(--mini-ink); }
+.music { display: flex; align-items: center; gap: 0.5vw; min-width: 0; }
+.music .tt { flex: 1; align-self: stretch; min-width: 0; display: flex; align-items: center; gap: 0.8vw; padding: 0 0.9vw; white-space: nowrap; cursor: pointer; }
+.music .tt b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--dot); font-weight: 400; font-size: 3vh; text-transform: uppercase; }
+.music .tt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.2vh; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+.music button { flex: none; width: 5.4vw; align-self: stretch; display: flex; align-items: center; justify-content: center; font-size: 2.6vh; color: var(--print-dim); background: var(--case3); border: 1px solid var(--line-hi); border-radius: 0.6vw; }
+.music button:active { color: var(--yel); }
+.music .play { color: var(--print); }
+.sigs { display: flex; gap: 0.5vw; }
+.sig { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 6.6vw; text-align: left; }
+.sig b { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; color: var(--print-dim); text-transform: uppercase; white-space: nowrap; }
+.sig .c { position: relative; display: block; height: 4.6vh; padding: 0 0.6vw; font-family: var(--dot); font-size: 3.3vh; line-height: 4.4vh; text-align: right; white-space: nowrap; overflow: hidden; }
+.sig .c::before { content: '888'; position: absolute; right: 0.6vw; top: 0; color: var(--mini-ghost); }
 .sig.attention b { color: var(--org); }
 .sig.attention .c { border-color: var(--org); }
 .sig.urgent b { color: var(--red); }
 .sig.urgent .c { background: var(--red); border-color: var(--red); color: #1f0604; }
-.sig.urgent .c::before { color: rgba(40, 6, 4, 0.14); }
 
-.alist { min-width: 0; }
-.up { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 0.8vw; height: 3.6vh; border-bottom: 1px solid var(--line); min-width: 0; }
-.up b { font-size: 2.5vh; font-weight: 700; letter-spacing: 0.06em; color: var(--yel); white-space: nowrap; }
-.up span { font-size: 2.5vh; font-weight: 600; letter-spacing: 0.06em; color: var(--print); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.up.none span { color: var(--print-dim); }
-
-.player { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.8vh; min-height: 0; min-width: 0; overflow: hidden; }
-.player .tt { display: block; min-width: 0; cursor: pointer; }
-.player .tt b { display: block; height: 4.6vh; padding: 0 0.8vw; border: 1px solid var(--line-hi); border-radius: 0.35vw; background: linear-gradient(172deg, var(--mini-a), var(--mini-b)); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2); font-family: var(--dot); font-weight: 400; font-size: 2.7vh; line-height: 4.4vh; color: var(--mini-ink); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.player .tt span { display: block; margin-top: 0.5vh; font-size: var(--small); font-weight: 600; letter-spacing: 0.12em; color: var(--print-dim); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.player .trk { height: 3px; background: var(--line-hi); }
-.player .fill { height: 100%; width: 0; background: var(--org); }
-.transport { display: flex; justify-content: space-between; align-items: center; gap: 0.5vw; }
-.transport button { flex: 1; height: 5.4vh; display: flex; align-items: center; justify-content: center; font-size: 2.6vh; color: var(--print-dim); background: var(--case3); border: 1px solid var(--line-hi); border-radius: 0.6vw; }
-.transport button:active, .transport button.on { color: var(--yel); }
-.transport .play { color: var(--print); }
-
-/* incoming call: the alarm goes off a minute before a meeting (board-core.js) */
-.call { position: fixed; z-index: 30; top: 48px; left: 14px; width: calc(100% - 28px - 26.6vw); height: 15vh; display: none; align-items: center; gap: 1.6vw; padding: 0 1.6vw; background: var(--case2); border: 2px solid var(--org); border-radius: 1vw; }
-.call.on { display: flex; }
-.call .who { flex: 1; min-width: 0; }
-.call #callWhen { display: block; font-size: var(--small); font-weight: 700; letter-spacing: 0.2em; color: var(--org); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.call #callTitle { display: block; margin-top: 0.4vh; font-size: 4.8vh; font-weight: 700; line-height: 1.05; letter-spacing: 0.04em; color: var(--print); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.call .cj { flex: none; padding: 1.6vh 2.6vw 1.4vh; background: linear-gradient(172deg, var(--mini-a), var(--mini-b)); color: var(--mini-ink); font-size: 3.4vh; font-weight: 700; letter-spacing: 0.22em; line-height: 1; border-radius: 0.5vw; }
-.call .cj:active { opacity: 0.7; }
-.call .x { flex: none; padding: 1.6vh 0.6vw; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--print-dim); }
-
-/* ---- control deck: the pushers, same positions in every design ---- */
-.controls { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: var(--gap); min-height: 0; }
-.key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5vh; min-width: 0; overflow: hidden; color: var(--print); background: linear-gradient(180deg, #2c2c31 0%, #1b1b1f 55%, #141417 100%); border: 1px solid var(--line-hi); border-radius: 1.3vw; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 0 #000; transition: transform 0.06s; }
+/* ---- the three pushers: always here, large only in a meeting ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--gap); min-height: 0; }
+.key { position: relative; display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; color: var(--print); background: linear-gradient(180deg, #2c2c31 0%, #1b1b1f 55%, #141417 100%); border: 1px solid var(--line-hi); border-radius: 1.3vw; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 0 #000; transition: transform 0.06s; }
 /* knurled grip at both ends of the pusher */
 .key::before, .key::after { content: ''; position: absolute; top: 20%; bottom: 20%; width: 0.9vw; background: repeating-linear-gradient(180deg, var(--line-hi) 0, var(--line-hi) 2px, transparent 2px, transparent 5px); }
 .key::before { left: 0.9vw; }
 .key::after { right: 0.9vw; }
 .key > * { position: relative; }
 .key:active { transform: translateY(3px); }
-.key i { font-size: 5.8vh; color: var(--print-dim); }
-.key .name { font-size: 4.5vh; font-weight: 700; letter-spacing: 0.1em; line-height: 1; white-space: nowrap; }
-.key .hint { font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--org); text-transform: uppercase; white-space: nowrap; }
+.key i { font-size: 5.2vh; color: var(--print-dim); }
+.key .txt { display: flex; flex-direction: column; gap: 0.3vh; min-width: 0; text-align: left; }
+.key .name { font-size: 3.9vh; font-weight: 700; letter-spacing: 0.1em; line-height: 1; white-space: nowrap; }
+.key .hint { font-size: 11px; font-weight: 700; letter-spacing: 0.2em; color: var(--org); text-transform: uppercase; white-space: nowrap; }
+body[data-mode="live"] .key { flex-direction: column; gap: 1vh; }
+body[data-mode="live"] .key i { font-size: 9vh; }
+body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
+body[data-mode="live"] .key .name { font-size: 5vh; }
 #mic.safe { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue), 0 4px 0 #000; }
 #mic.safe i { color: var(--blue); }
 /* push to talk is the steel pusher */
@@ -231,26 +246,11 @@ body.glitch .blocks s { background: var(--ink); }
 #cam.hot { color: #151513; background: var(--yel); border-color: var(--yel); }
 #cam.hot i, #cam.hot .hint { color: #2b2b29; }
 
-.aux { display: grid; grid-template-rows: 1.25fr 1fr 1fr; gap: 8px; min-height: 0; min-width: 0; }
-.aux button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; background: linear-gradient(180deg, #26262b, #18181b); border: 1px solid var(--line-hi); border-radius: 0.8vw; font-size: var(--small); font-weight: 700; letter-spacing: 0.14em; color: var(--print); text-transform: uppercase; }
-.aux button:active { color: var(--yel); border-color: var(--print-dim); }
-.aux button i { font-size: 2.6vh; color: var(--print-dim); }
-.vol { display: grid; grid-template-columns: 4.2vw minmax(0, 1fr) 4.2vw; gap: 8px; min-width: 0; }
-.vol .lvl { flex-direction: column; gap: 4px; background: linear-gradient(172deg, var(--mini-a), var(--mini-b)); border-color: #55554f; color: var(--mini-ink); font-family: var(--dot); font-weight: 400; font-size: 12px; letter-spacing: 0.08em; }
-.vol .lvl:active { color: var(--mini-ink); }
-.segs { display: flex; gap: 2px; }
-.segs s { width: 0.42vw; min-width: 3px; height: 1.1vw; background: var(--mini-ghost); }
-.segs s.on { background: var(--mini-ink); }
-.vol .lvl.off { border-color: var(--org); color: #8a4f00; }
-.vol .lvl.off .segs s.on { background: rgba(27, 34, 23, 0.3); }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.aux .out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 /* ---- sheets: playlists and the design switcher (board-core.js) ---- */
 .sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(5, 5, 6, 0.9); display: none; align-items: center; justify-content: center; }
 .sheet.open { display: flex; }
-.sheet .box { width: 42vw; max-width: 90vw; max-height: 88vh; overflow-y: auto; padding: 0 1.2vw 1.2vh; background: var(--case2); border: 2px solid var(--blue); border-radius: 1vw; }
-.sheet .box .label { padding: 1.4vh 0.4vw 1vh; border-bottom: 1px solid var(--line-hi); color: var(--org); }
+.sheet .box { width: 46vw; max-width: 90vw; max-height: 88vh; overflow-y: auto; padding: 0 1.2vw 1.2vh; background: var(--case2); border: 2px solid var(--blue); border-radius: 1vw; }
+.sheet .box .label { padding: 1.4vh 0.4vw 1vh; border-bottom: 1px solid var(--line-hi); }
 .sheet .pl { display: block; width: 100%; height: 8vh; padding: 0 1vw; text-align: left; border-bottom: 1px solid var(--line); font-size: 3.4vh; font-weight: 700; letter-spacing: 0.06em; color: var(--print); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet .pl.sub { padding-left: 3.4vw; }
 .sheet .pl:active, .sheet .pl.cur { background: linear-gradient(172deg, var(--mini-a), var(--mini-b)); color: var(--mini-ink); }
@@ -258,13 +258,9 @@ body.glitch .blocks s { background: var(--ink); }
 .sheet .pl.cur small, .sheet .pl:active small { color: var(--mini-ink); }
 </style>
 </head>
-<body>
+<body data-mode="free">
 <div class="frame"></div>
-<div class="call" id="call">
-    <div class="who"><span id="callWhen"></span><b id="callTitle"></b></div>
-    <button class="cj" id="callJoin">JOIN</button>
-    <button class="x" id="callX">DISMISS</button>
-</div>
+<div class="call" id="call"><span id="callWhen"></span><b id="callTitle"></b><button id="callJoin"></button></div>
 
 <div class="deck">
     <header class="bar">
@@ -278,103 +274,121 @@ body.glitch .blocks s { background: var(--ink); }
         <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
     </header>
 
-    <main class="main">
-        <div class="left">
-        <section class="watch">
-            <div class="print">
-                <span class="pk">&#9666; LIGHT</span>
-                <span class="ctr"><b>GEEKSPOONS</b>DESK ALARM CHRONOGRAPH</span>
-                <span class="pk r">MODE &#9656;</span>
-            </div>
-            <div class="bezel"><div class="ring"><div class="lcd">
-                <div class="lz top">
-                    <div class="dd"><span class="dow" id="dow">--</span><span id="md"></span></div>
-                    <div class="anns">
-                        <span class="ann" id="aALM"><i class="ph-bold ph-bell-simple"></i>ALM</span>
-                        <span class="ann" id="aMTG">MTG</span>
-                        <span class="ann" id="aEND">END</span>
-                        <span class="ann" id="aSIG">SIG</span>
-                        <span class="ann" id="aCAM">CAM</span>
-                        <span class="ann" id="aLINK">LINK</span>
-                    </div>
-                    <div class="micf"><span class="ann">MIC</span><div><span class="flag" id="aMUTE">MUTE</span><span class="flag" id="aAIR">ON AIR</span></div></div>
+    <main class="watch">
+        <div class="print">
+            <span class="pk">&#9666; LIGHT</span>
+            <span class="ctr"><b>GEEKSPOONS</b>DESK ALARM CHRONOGRAPH</span>
+            <span class="pk r">MODE &#9656;</span>
+        </div>
+        <div class="bezel"><div class="ring"><div class="lcd">
+            <div class="lz top">
+                <div class="dd"><span class="dow" id="dow">--</span><span id="md"></span></div>
+                <div class="anns">
+                    <span class="ann" id="aALM"><i class="ph-bold ph-bell-simple"></i>ALM</span>
+                    <span class="ann" id="aMTG">MTG</span>
+                    <span class="ann" id="aEND">END</span>
+                    <span class="ann" id="aTENT">TENT</span>
+                    <span class="ann" id="aX2">2X</span>
+                    <span class="ann" id="aSIG">SIG</span>
+                    <span class="ann" id="aCAM">CAM</span>
+                    <span class="ann" id="aLINK">LINK</span>
                 </div>
-                <div class="lz time">
+                <div class="micf"><span class="ann">MIC</span><span class="flag" id="aMUTE">MUTE</span><span class="flag" id="aAIR">ON AIR</span></div>
+            </div>
+            <div class="lz mid">
+                <div class="time">
                     <div class="ampm"><span class="ann" id="aAM">AM</span><span class="ann" id="aPM">PM</span></div>
                     <div id="hm"></div>
                     <div class="secs"><span class="ann on">SEC</span><div id="ss"></div></div>
                 </div>
-                <div class="lz graphs">
-                    <div class="gr"><span class="gl" id="gL">NEXT</span><div class="blocks" id="prog"></div><span class="gv" id="gV">--</span></div>
-                    <div class="gr"><span class="gl">DAY</span><div class="blocks" id="dmap"></div><span class="gv" id="dV"></span></div>
+                <div class="reg">
+                    <div class="rann">
+                        <span class="ann" id="rFREE">FREE FOR</span>
+                        <span class="ann" id="rIN">STARTS IN</span>
+                        <span class="ann" id="rLATE">STARTED, NOT JOINED</span>
+                        <span class="ann" id="rLEFT">TIME LEFT</span>
+                        <span class="ann" id="rWRAP">WRAP UP</span>
+                        <span class="ann" id="rCALL">ON A CALL</span>
+                        <span class="ann" id="rFIRST">FIRST MEETING</span>
+                        <span class="ann" id="rCLEAR">CLEAR</span>
+                    </div>
+                    <div class="rrow"><div id="reg"></div><span class="runit" id="rUnit"></span></div>
                 </div>
-                <div class="lz mx">
-                    <span class="mxk" id="mxk">FREE</span>
-                    <span class="mxt" id="mxt"></span>
-                    <span class="mxc" id="mxc"></span>
-                    <span class="mxj" id="mxj"></span>
-                </div>
-            </div></div></div>
-            <div class="print">
-                <span class="pk">&#9666; ADJUST</span>
-                <span class="ctr"><em>COFFEE RESIST 1 CUP</em> &middot; MEETING ALARM</span>
-                <span class="pk r">START&middot;STOP &#9656;</span>
             </div>
-        </section>
-    <footer class="controls">
-        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
-        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
-        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
-    </footer>
+            <div class="lz graphs">
+                <div class="gr"><span class="gl" id="gL">DAY</span><div class="blocks" id="blocks"></div><span class="gv" id="gV"></span></div>
+            </div>
+            <div class="lz mx">
+                <section class="mode m-free">
+                    <div class="txt">
+                        <div class="ln"><span class="chip">Next</span><span class="title" id="nTitle"></span><span class="meta" id="nWhen"></span></div>
+                        <div class="ln"><span class="who" id="nWho"></span><span class="tags" id="nTags"></span></div>
+                        <div class="also" id="nAlso"></div>
+                        <div class="also" id="fNow"></div>
+                    </div>
+                    <div class="slot" id="nJoin"></div>
+                </section>
+                <section class="mode m-soon">
+                    <div class="txt">
+                        <div class="ln"><span class="chip">Next</span><span class="title" id="sTitle"></span></div>
+                        <div class="ln"><span class="who" id="sWho"></span><span class="tags" id="sTags"></span></div>
+                        <div class="also" id="sAlso"></div>
+                    </div>
+                    <div class="slot" id="sJoin"></div>
+                </section>
+                <section class="mode m-live" id="mLive">
+                    <div class="txt">
+                        <div class="ln"><span class="chip">Now</span><span class="title" id="lTitle"></span></div>
+                        <div class="ln"><span class="who" id="lWho"></span></div>
+                        <div class="also" id="lAlso"></div>
+                        <div class="ln" id="after"><span class="chip" id="aLabel">Then</span><span class="who"><b id="aTitle"></b></span><span class="meta" id="aWhen"></span><span class="tags" id="aTags"></span></div>
+                    </div>
+                    <div><div class="slot" id="lJoin"></div><div class="slot" id="aJoin"></div></div>
+                </section>
+                <section class="mode m-eod">
+                    <div class="txt">
+                        <div class="ln"><span class="chip" id="tomLabel">Tomorrow</span><span class="stats"><span><b id="tCount">&ndash;</b>mtgs</span><span><b id="tHours">&ndash;</b>booked</span><span><b id="tGap">&ndash;</b>longest gap</span></span></div>
+                        <div class="rows" id="tRows"></div>
+                        <div class="ln"><span class="who" id="eodToday"></span></div>
+                    </div>
+                </section>
+            </div>
+        </div></div></div>
+        <div class="print">
+            <span class="pk">&#9666; ADJUST</span>
+            <span class="ctr"><em>COFFEE RESIST 1 CUP</em> &middot; MEETING ALARM</span>
+            <span class="pk r">START&middot;STOP &#9656;</span>
         </div>
-
-        <aside class="side">
-            <div>
-                <span class="prt">Signal monitor</span>
-                <div class="sigs">
-                    <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><b>Outlook</b><span class="c"></span></button>
-                    <button class="sig" data-sig="teams" data-act="app_teams"><b>Teams</b><span class="c"></span></button>
-                    <button class="sig" data-sig="slack" data-act="app_slack"><b>Slack</b><span class="c"></span></button>
-                    <button class="sig" data-sig="messages" data-act="app_messages"><b>Messages</b><span class="c"></span></button>
-                </div>
-            </div>
-            <div class="alist">
-                <span class="prt">Alarm list</span>
-                <div id="alist"></div>
-            </div>
-            <div class="player">
-                <span class="prt">Stereo</span>
-                <div class="tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
-                <div class="trk"><div class="fill" id="fill"></div></div>
-                <div class="transport">
-                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
-                    <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
-                    <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
-                    <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
-                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
-                </div>
-            </div>
-            <div class="aux">
-                <div class="vol">
-                    <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
-                    <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
-                    <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
-                </div>
-                <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
-                <div class="pair">
-                    <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
-                    <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
-                </div>
-            </div>
-        </aside>
     </main>
 
+    <div class="strip">
+        <div class="music">
+            <div class="win tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
+            <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+            <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+            <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+        </div>
+        <div class="sigs">
+            <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><b>Mail</b><span class="win c"></span></button>
+            <button class="sig" data-sig="teams" data-act="app_teams"><b>Teams</b><span class="win c"></span></button>
+            <button class="sig" data-sig="slack" data-act="app_slack"><b>Slack</b><span class="win c"></span></button>
+            <button class="sig" data-sig="messages" data-act="app_messages"><b>Msgs</b><span class="win c"></span></button>
+        </div>
+    </div>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
+    </footer>
 </div>
 
 <script src="/board-core.js"></script>
 <script>
 'use strict';
-const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
+// The dot-matrix zone is filled by B.stage (board-core.js). This file draws
+// the seven-segment readouts, the annunciators and the row of blocks.
+const B = Board, $ = B.$, pad = B.pad;
 
 // ---------------------------------------------------------------- seven segments
 // One digit cell is 56 x 100 units with segments 13 thick, leaned 6 degrees.
@@ -416,89 +430,99 @@ const DOWS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const sp2 = (n) => (n < 10 ? ' ' : '') + n;
 const hour = (h) => ((h % 12) || 12) + (h % 24 < 12 ? 'A' : 'P');
 const ann = (id, on) => { const el = $(id); if (el && el.classList.contains('on') !== !!on) el.classList.toggle('on', !!on); };
-const when = (d, now) => (d.toDateString() === now.toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short' }).toUpperCase() + ' ') + B.tf(d).toUpperCase();
+// Heights of the two readouts, in vh, per mode: [time, register].
+const SIZE = { free: [18, 15], soon: [14, 17], live: [10, 13], eod: [18, 13] };
 
 // ---------------------------------------------------------------- time and date
-function renderClock(now) {
+function renderClock(now, mode) {
     const h = now.getHours() % 12 || 12;
-    B.setHTML($('hm'), seven(sp2(h) + ':' + pad(now.getMinutes()), 21));
+    B.setHTML($('hm'), seven(sp2(h) + ':' + pad(now.getMinutes()), SIZE[mode][0]));
     const col = $('hm').querySelector('.colon');
     if (col) col.classList.toggle('off', now.getSeconds() % 2 === 1);
-    B.setHTML($('ss'), seven(pad(now.getSeconds()), 10.5));
+    B.setHTML($('ss'), seven(pad(now.getSeconds()), SIZE[mode][0] / 2));
     ann('aAM', now.getHours() < 12);
     ann('aPM', now.getHours() >= 12);
     B.setText('dow', DOWS[now.getDay()]);
-    B.setHTML($('md'), seven(sp2(now.getMonth() + 1) + '-' + sp2(now.getDate()), 5.2));
+    B.setHTML($('md'), seven(sp2(now.getMonth() + 1) + '-' + sp2(now.getDate()), 4.6));
+}
+
+// ---------------------------------------------------------------- the register
+// h:mm above an hour, mm:ss below it; "free for" under an hour is plain minutes.
+function clockOf(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return s >= 3600 ? [Math.min(99, Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)), 'HR MIN'] : [pad(Math.floor(s / 60)) + ':' + pad(s % 60), 'MIN SEC'];
+}
+function renderRegister(now, v) {
+    const ag = v.ag, t = now.getTime();
+    let r = ['--:--', ''], which = 'rCLEAR';
+    if (v.mode === 'live') {
+        if (ag.cur) { r = clockOf(ag.left); which = ag.closing ? 'rWRAP' : 'rLEFT'; }
+        else { r = clockOf(ag.callSince ? t - ag.callSince : 0); which = 'rCALL'; }
+    } else if (v.mode === 'soon') {
+        r = ag.late ? clockOf(t - new Date(ag.late.start).getTime()) : clockOf(ag.until);
+        which = ag.late ? 'rLATE' : 'rIN';
+    } else if (v.mode === 'eod') {
+        const nx = ag.evs.find(e => new Date(e.start).getTime() > t);
+        if (nx) { const d = new Date(nx.start); r = [sp2(d.getHours() % 12 || 12) + ':' + pad(d.getMinutes()), d.getHours() < 12 ? 'AM' : 'PM']; which = 'rFIRST'; }
+    } else if (ag.nxt && new Date(ag.nxt.start).toDateString() === now.toDateString()) {
+        const m = Math.round(ag.until / 60e3);
+        r = m < 60 ? [sp2(m), 'MIN'] : [Math.floor(m / 60) + ':' + pad(m % 60), 'HR MIN'];
+        which = 'rFREE';
+    }
+    B.setHTML($('reg'), seven(r[0], SIZE[v.mode][1]));
+    B.setText('rUnit', r[1]);
+    ['rFREE', 'rIN', 'rLATE', 'rLEFT', 'rWRAP', 'rCALL', 'rFIRST', 'rCLEAR'].forEach(id => ann(id, id === which));
 }
 
 // ---------------------------------------------------------------- annunciators
-function renderAnn(ag) {
+function renderAnn(v) {
+    const ag = v.ag, focus = ag.cur || ag.late || ag.nxt;
     ann('aALM', ag.nxt && ag.until <= 10 * 60e3);
-    ann('aMTG', ag.cur);
-    ann('aEND', ag.closing);
+    ann('aMTG', v.mode === 'live');
+    ann('aEND', ag.cur && ag.closing);
+    ann('aTENT', focus && focus.tentative);
+    ann('aX2', (ag.cur ? ag.curAlso : ag.nxtAlso).length > 0);
     ann('aSIG', document.querySelector('[data-sig].attention, [data-sig].urgent'));
-    const cam = $('cam');
-    ann('aCAM', cam && cam.classList.contains('hot'));
+    ann('aCAM', $('cam').classList.contains('hot'));
     ann('aLINK', !document.body.classList.contains('lost'));
 }
 
-// ---------------------------------------------------------------- graphs
-const PROG_N = 24;
-$('prog').innerHTML = new Array(PROG_N + 1).join('<s></s>');
-function renderGraphs(now, ag) {
-    const lit = Math.round(ag.frac * PROG_N), pg = $('prog');
-    if (pg._lit !== lit) { pg._lit = lit; pg.querySelectorAll('s').forEach((s, i) => s.classList.toggle('on', i < lit)); }
-    B.setText('gL', ag.cur ? 'LEFT' : 'NEXT');
-    B.setText('gV', ag.cur ? Math.round(ag.frac * 100) + '%' : (ag.nxt && ag.until <= 3600e3) ? 'T-' + Math.ceil(ag.until / 60e3) : '--');
-
-    // The day in half-hour cells, 7a to 7p, wider if a meeting or now falls outside.
-    const t = now.getTime(), d0 = new Date(now); d0.setHours(0, 0, 0, 0);
-    const day0 = d0.getTime(), day1 = day0 + 86400e3;
-    const evs = ag.evs.map(e => ({ s: new Date(e.start).getTime(), en: new Date(e.end).getTime() }))
-        .filter(p => p.s < day1 && p.en > day0);
+// ---------------------------------------------------------------- the row of blocks
+// In a meeting: the meeting running down. Otherwise the day in half-hour
+// cells, 7a to 7p (wider if needed), striped where you have not accepted.
+const PROG_N = 30;
+function renderBlocks(now, v) {
+    const ag = v.ag;
+    if (ag.cur) {
+        const lit = Math.round(ag.frac * PROG_N);
+        let html = '';
+        for (let i = 0; i < PROG_N; i++) html += '<s class="' + (i < lit ? 'on' : '') + '"></s>';
+        B.setHTML($('blocks'), html);
+        B.setText('gL', 'LEFT');
+        B.setText('gV', Math.round(ag.frac * 100) + '%');
+        return;
+    }
+    const t = now.getTime(), day0 = new Date(now).setHours(0, 0, 0, 0);
+    const evs = v.today.map(e => ({ s: new Date(e.start).getTime(), en: new Date(e.end).getTime(), tent: e.tentative }));
     let h0 = Math.min(7, now.getHours()), h1 = Math.max(19, now.getHours() + 1);
-    evs.forEach(p => {
-        h0 = Math.min(h0, Math.floor((Math.max(p.s, day0) - day0) / 3600e3));
-        h1 = Math.max(h1, Math.ceil((Math.min(p.en, day1) - day0) / 3600e3));
-    });
+    evs.forEach(p => { h0 = Math.min(h0, Math.floor((p.s - day0) / 3600e3)); h1 = Math.max(h1, Math.ceil((p.en - day0) / 3600e3)); });
     h1 = Math.min(24, h1);
     let html = '';
     for (let c = day0 + h0 * 3600e3; c < day0 + h1 * 3600e3; c += 1800e3) {
-        const on = evs.some(p => p.s < c + 1800e3 && p.en > c), here = t >= c && t < c + 1800e3;
-        html += '<s class="' + (on ? 'on' : '') + (here ? ' now' : '') + '"></s>';
+        const hit = evs.filter(p => p.s < c + 1800e3 && p.en > c), here = t >= c && t < c + 1800e3;
+        html += '<s class="' + (hit.length ? (hit.some(p => !p.tent) ? 'on' : 'half') : '') + (here ? ' now' : '') + '"></s>';
     }
-    B.setHTML($('dmap'), html);
-    B.setText('dV', hour(h0) + '-' + hour(h1));
-}
-
-// ---------------------------------------------------------------- dot-matrix line
-// Text and countdown are rewritten with setText; only the JOIN slot is ever
-// rebuilt, and only when joinability changes, so a tap on it survives the tick.
-function renderMatrix(now, ag) {
-    const focus = ag.cur || ag.nxt;
-    B.setText('mxk', ag.cur ? (ag.closing ? 'WRAP' : 'NOW') : ag.nxt ? 'NEXT' : 'FREE');
-    B.setText('mxt', focus ? (focus.title || 'Untitled').toUpperCase() : 'NO ALARMS SET');
-    B.setText('mxc', ag.cur ? B.countdown(ag.left) : ag.nxt ? B.countdown(ag.until) : '--:--');
-    B.setHTML($('mxj'), B.joinable(focus, now) ? '<button class="join" data-join="' + esc(focus.joinURL) + '">JOIN</button>' : '');
-}
-
-// ---------------------------------------------------------------- alarm list (printed on the case)
-const LIST_N = 3;
-function renderList(now, ag) {
-    const focus = ag.cur || ag.nxt, t = now.getTime();
-    const queue = ag.evs.filter(e => e !== focus && new Date(e.start).getTime() > t).slice(0, LIST_N);
-    B.setHTML($('alist'), queue.length
-        ? queue.map(e => '<div class="up"><b>' + esc(when(new Date(e.start), now)) + '</b><span>' + esc(e.title || 'Untitled') + '</span></div>').join('')
-        : '<div class="up none"><b>--:--</b><span>No further alarms</span></div>');
+    B.setHTML($('blocks'), html);
+    B.setText('gL', 'DAY');
+    B.setText('gV', hour(h0) + '-' + hour(h1));
 }
 
 B.render = (now) => {
-    const ag = B.agenda(now);
-    renderClock(now);
-    renderAnn(ag);
-    renderGraphs(now, ag);
-    renderMatrix(now, ag);
-    renderList(now, ag);
+    const v = B.stage(now);
+    renderClock(now, v.mode);
+    renderRegister(now, v);
+    renderAnn(v);
+    renderBlocks(now, v);
 };
 B.start();
 </script>
