@@ -281,7 +281,7 @@ The board has several designs. Tap the **GEEKSPOONS** wordmark in the top-left c
 
 | Design | URL | Idea |
 |---|---|---|
-| Next (home) | `/` | 12-hour dial whose rim carries the calendar, agenda list beside it |
+| Next | `/next` | v2. The 12-hour dial (rim carries the next eleven hours, hatched when not accepted, clashes on an inner ring) beside the reactive stage from `B.stage`. No agenda list, volume, output, SNAP or REC |
 | Horizon | `/horizon` | Slab clock, large meeting countdown, timeline sliding under a fixed "now" line |
 | Terminal | `/terminal` | Green-phosphor console with the calendar as a listing |
 | Halo | `/halo` | No panels. Says what is going on in plain words ("Free for 18:42, until Stand-up at 3:00p"), with the day as one arc and a light at "now". The light and the accent colour follow the moment: teal when free, gold within 10 minutes of a meeting or its end, blue in a meeting, red when the mic is live |
