@@ -47,7 +47,8 @@ function idle.getStatus()
     -- Some app is capturing audio, i.e. you are on a call. True whether or
     -- not the mic is muted, since muting doesn't stop the capture.
     local input = hs.audiodevice.defaultInputDevice()
-    if input and input:inUse() then
+    local micBusy = input and input:inUse() or false
+    if micBusy then
         table.insert(blockers, "mic in use")
     end
 
@@ -61,7 +62,9 @@ function idle.getStatus()
         table.insert(blockers, "mac in use")
     end
 
-    return { ok = (#blockers == 0), blockers = blockers }
+    -- inCall: an app is capturing the mic or the camera. The calendar says
+    -- what is scheduled; this says whether you actually joined.
+    return { ok = (#blockers == 0), blockers = blockers, inCall = (micBusy or (cam and cam.inUse)) and true or false }
 end
 
 return idle

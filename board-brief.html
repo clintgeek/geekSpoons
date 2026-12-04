@@ -244,6 +244,7 @@ body[data-mode="live"] .key .name { font-size: 5vh; }
                 <span class="label" id="freeLabel">Free for</span>
                 <div class="big" id="freeFor"></div>
                 <div class="meta" id="freeUntil"></div>
+                <div class="also" id="fNow"></div>
             </div>
             <div class="card next">
                 <span class="label">Next</span>
@@ -338,7 +339,7 @@ body[data-mode="live"] .key .name { font-size: 5vh; }
 <script>
 'use strict';
 const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
-const MIN = 60e3, SOON = 5 * MIN, BACK_TO_BACK = 5 * MIN, EOD_HOUR = 15;
+const MIN = 60e3, LATE_WINDOW = 10 * 60e3, SOON = 5 * MIN, BACK_TO_BACK = 5 * MIN, EOD_HOUR = 15;
 const sameDay = (a, b) => a.toDateString() === b.toDateString();
 const T = (e) => new Date(e.start).getTime(), E = (e) => new Date(e.end).getTime();
 const when = (e, now) => { const d = new Date(e.start); return (sameDay(d, now) ? '' : d.toLocaleDateString([], { weekday: 'short' }) + ' ') + B.tf(d) + ' – ' + B.tf(new Date(e.end)); };
@@ -367,11 +368,11 @@ function tags(e) {
 }
 // The other half of a double booking. The slot is rebuilt only when the
 // clash itself changes, so its JOIN survives the tick.
-function also(id, list, now) {
+function also(id, list, now, label) {
     const o = list && list[0];
     if (!o) { B.setHTML($(id), ''); return; }
     const more = list.length > 1 ? ' +' + (list.length - 1) + ' more' : '';
-    B.setHTML($(id), '<span class="txt"><b>Double booked</b><i>' + esc(o.title || 'Untitled') + '</i> · ' + esc(B.tf(new Date(o.start))) + (o.tentative ? ' · not accepted' : ' · accepted') + more + '</span>' +
+    B.setHTML($(id), '<span class="txt"><b>' + (label || 'Double booked') + '</b><i>' + esc(o.title || 'Untitled') + '</i> · ' + esc(B.tf(new Date(o.start))) + (o.tentative ? ' · not accepted' : ' · accepted') + more + '</span>' +
         (B.joinable(o, now) ? '<button class="go" data-join="' + esc(o.joinURL) + '">JOIN THAT</button>' : ''));
 }
 const joinBtn = (e, now, text) => B.joinable(e, now) ? '<button class="go" data-join="' + esc(e.joinURL) + '">' + (text || 'JOIN') + '</button>' : '';
@@ -394,6 +395,7 @@ function renderFree(now, ag, today) {
     B.setText('nWhen', nxt ? when(nxt, now) + ' · ' + spanText(E(nxt) - T(nxt)) : '');
     B.setHTML($('nWho'), who(nxt));
     B.setHTML($('nTags'), tags(nxt));
+    also('fNow', ag.skipped, now, 'On now, not joined');
     B.setHTML($('nJoin'), nxt ? joinBtn(nxt, now, 'JOIN EARLY') : '');
     also('nAlso', ag.nxtAlso, now);
     const rest = ag.evs.filter(e => e !== nxt && T(e) > t).slice(0, 3);
@@ -418,19 +420,37 @@ function renderFree(now, ag, today) {
 }
 
 function renderSoon(now, ag) {
-    const e = ag.nxt;
-    B.setText('soonLabel', 'Starts in');
-    B.setText('soonIn', B.countdown(ag.until));
+    const e = ag.late || ag.nxt;
+    B.setText('soonLabel', ag.late ? 'Started, not joined' : 'Starts in');
+    B.setText('soonIn', ag.late ? B.countdown(now.getTime() - T(e)) : B.countdown(ag.until));
     B.setText('sTitle', e.title || 'Untitled');
     B.setHTML($('sWho'), who(e));
     B.setHTML($('sTags'), tags(e));
-    also('sAlso', ag.nxtAlso, now);
+    also('sAlso', ag.late ? ag.curAlso : ag.nxtAlso, now);
     B.setHTML($('sJoin'), joinBtn(e, now) || '<div class="nojoin">No meeting link on this one</div>');
 }
 
 function renderLive(now, ag) {
     const cur = ag.cur, nxt = ag.nxt;
-    cls($('mLive'), 'closing', ag.closing);
+    cls($('mLive'), 'closing', !!cur && ag.closing);
+    if (!cur) {
+        // On a call with nothing scheduled: count up instead of down.
+        B.setText('liveLabel', 'On a call');
+        B.setText('left', B.countdown(ag.callSince ? now.getTime() - ag.callSince : 0));
+        $('prog').style.width = '0%';
+        B.setText('lTitle', 'Nothing scheduled');
+        B.setHTML($('lWho'), '');
+        also('lAlso', ag.skipped, now, 'On the calendar now');
+        B.setHTML($('lJoin'), '');
+        cls($('after'), 'hard', false);
+        B.setText('aLabel', nxt ? 'Next in ' + spanText(ag.until) : 'Then free');
+        B.setText('aTitle', nxt ? (nxt.title || 'Untitled') : 'Nothing coming up');
+        B.setText('aWhen', nxt ? when(nxt, now) : '');
+        B.setHTML($('aWho'), who(nxt));
+        B.setHTML($('aTags'), tags(nxt));
+        B.setHTML($('aJoin'), nxt && ag.until <= SOON ? joinBtn(nxt, now, 'JOIN NEXT') : '');
+        return;
+    }
     B.setText('liveLabel', ag.closing ? 'Wrap up' : 'Time left');
     B.setText('left', B.countdown(ag.left));
     $('prog').style.width = ((1 - ag.frac) * 100).toFixed(1) + '%';
@@ -482,7 +502,23 @@ B.render = (now) => {
     const ag = B.agenda(now);
     const today = ag.evs.filter(e => sameDay(new Date(e.start), now));
     const moreToday = ag.nxt && sameDay(new Date(ag.nxt.start), now);
-    const mode = ag.cur ? 'live' : ag.nxt && ag.until <= SOON ? 'soon' : !moreToday && now.getHours() >= EOD_HOUR ? 'eod' : 'free';
+    // The calendar says what is scheduled; ag.inCall says whether you joined.
+    //   scheduled and on a call      live
+    //   on a call, nothing scheduled live, counting up
+    //   scheduled, not on a call     accepted and under ten minutes old: a
+    //                                late JOIN. Tentative, or older than that:
+    //                                skipped -- carry on as if free, with the
+    //                                meeting one tap away.
+    // When the Mac does not report inCall, the calendar alone decides.
+    ag.skipped = [];
+    ag.late = null;
+    if (ag.cur && ag.inCall === false) {
+        const fresh = now.getTime() - T(ag.cur) < LATE_WINDOW;
+        if (!ag.cur.tentative && fresh) ag.late = ag.cur;
+        else ag.skipped = [ag.cur].concat(ag.curAlso);
+        ag.cur = undefined;
+    }
+    const mode = ag.cur || ag.inCall ? 'live' : ag.late || (ag.nxt && ag.until <= SOON) ? 'soon' : !moreToday && !ag.skipped.length && now.getHours() >= EOD_HOUR ? 'eod' : 'free';
     if (document.body.getAttribute('data-mode') !== mode) document.body.setAttribute('data-mode', mode);
     B.setText('clock', B.tf(now));
     if (mode === 'live') renderLive(now, ag);

@@ -89,7 +89,9 @@ window.Board = (function () {
         const nxt = coming.length ? coming.filter(e => S(e) - S(coming[0]) <= 5 * 60e3).sort(rank)[0] : undefined;
         const clash = (x, pool) => x ? pool.filter(e => e !== x && e !== cur && S(e) < E(x) && E(e) > S(x)) : [];
         const out = { evs, cur, nxt, frac: 0, closing: false, left: 0, until: 0,
-            curAlso: running.slice(1), nxtAlso: clash(nxt, coming) };
+            curAlso: running.slice(1), nxtAlso: clash(nxt, coming),
+            // inCall: true / false, or undefined if unknown. callSince: when this page first saw the call.
+            inCall: state.inCall, callSince: state.callSince || 0 };
         if (cur) {
             const s = new Date(cur.start).getTime(), en = new Date(cur.end).getTime();
             out.left = en - t;
@@ -440,6 +442,11 @@ window.Board = (function () {
                 renderSignals(d.attention);
                 renderWeather(d.weather);
                 if (d.nextUp && d.nextUp.schedule) state.schedule = d.nextUp.schedule;
+                // On a call or not (an app holds the mic or camera). Undefined
+                // when the Mac does not report it.
+                const inCall = d.idle && typeof d.idle.inCall === 'boolean' ? d.idle.inCall : undefined;
+                if (inCall && !state.inCall) state.callSince = Date.now();
+                state.inCall = inCall;
                 draw();
             })
             .catch(() => {
