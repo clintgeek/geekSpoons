@@ -68,7 +68,7 @@ window.Board = (function () {
         return pad(Math.floor(s / 60)) + ':' + pad(s % 60);
     };
     // Events with a start and an end, i.e. not all-day entries.
-    B.timed = () => state.schedule.filter(e => !e.allDay && e.start && e.end);
+    B.timed = () => state.schedule.filter(e => !e.allDay && !e.free && e.start && e.end);
     // What is on now, what is next, and how far through / how close we are.
     //   frac: share of the current meeting still to run, or -- inside the last
     //         hour before the next one -- how much of that hour has gone.

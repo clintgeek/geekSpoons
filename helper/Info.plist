@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.geekspoons.helper</string>
+    <key>CFBundleName</key><string>GeekSpoons Helper</string>
+    <key>CFBundleExecutable</key><string>geekspoons-helper</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>2.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSUIElement</key><true/>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>GeekSpoons shows your meetings, who is in them and who organised them on the desk dashboard.</string>
+    <key>NSCalendarsUsageDescription</key><string>GeekSpoons shows your meetings on the desk dashboard.</string>
+</dict>
+</plist>

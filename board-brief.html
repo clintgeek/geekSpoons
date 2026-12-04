@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en" data-board="brief">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Brief|one thing at a time (v2)">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d10">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons Brief</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Brief (v2).
+   The board changes shape with what you are doing, instead of showing
+   everything all the time. body[data-mode] is one of:
+     free  between meetings: how long you have, and who and what is next
+     soon  five minutes out: one large JOIN
+     live  in a meeting: time left, the hard stop, and the big controls
+     eod   nothing left today: the shape of tomorrow
+   Each mode has its own accent, so the mode reads from across the room.
+   Red is the microphone and urgent unread and nothing else: mic live floods
+   the whole background red in every mode.
+   It leans on what the calendar helper adds (helper/main.swift): organizer,
+   attendees and tentative status. With the published feed as the source
+   those lines are simply absent.
+   Always on screen: MIC, PUSH TO TALK, CAMERA, the weather line, a small
+   music strip and the four unread chips. Deliberately gone: volume, output,
+   SNAP and REC.
+   Markup, CSS and the drawing code live here; everything that talks to the
+   Mac is in board-core.js. Sizes are in vw / vh: the Fire lays the page out
+   at 961x601. Only hairlines, the top bar and the smallest text stay in px. */
+:root {
+    --bg: #0b0d10;
+    --panel: #14181d;
+    --panel-hi: #1c2229;
+    --line: #262d36;
+    --ink: #eef1f4;
+    --dim: #98a2ae;
+    --faint: #5b6673;
+    --red: #ff2e3a;
+    --amber: #f5b638;
+    --acc: #4fd1a5;
+    --disp: 'Space Grotesk', 'Avenir Next', 'Helvetica Neue', sans-serif;
+    --body: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+    --small: max(11px, 1.2vw);
+    --gap: 12px;
+    --ctl: 15vh;
+}
+body[data-mode="soon"] { --acc: #f5b638; }
+body[data-mode="live"] { --acc: #6aa8ff; --ctl: 30vh; }
+body[data-mode="eod"] { --acc: #b79bff; --ctl: 12vh; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); }
+body { color: var(--ink); font-family: var(--body); font-weight: 500; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+body.live { background: #3a070c; --panel: #4a0c12; --panel-hi: #5c1118; --line: #7a1c25; --dim: #f0b4b8; --faint: #c0767c; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.label { font-size: var(--small); font-weight: 700; letter-spacing: 0.18em; color: var(--acc); text-transform: uppercase; white-space: nowrap; }
+
+.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 7.4vh var(--ctl); gap: var(--gap); }
+
+/* ---- top bar: the weather line stays visible in every mode ---- */
+.bar { display: flex; align-items: center; gap: 1.4vw; min-width: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.1em; color: var(--dim); text-transform: uppercase; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bar .mark { align-self: stretch; display: flex; align-items: center; color: var(--ink); font-family: var(--disp); font-size: 15px; font-weight: 700; letter-spacing: 0.2em; cursor: pointer; }
+.bar .mark::after { content: '\25BE'; margin-left: 6px; color: var(--acc); font-size: 12px; }
+.bar #clock { color: var(--ink); font-family: var(--disp); font-size: 17px; font-weight: 700; letter-spacing: 0.04em; }
+.bar #wx { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.bar .spacer { flex: 1; }
+.bar .air { display: none; align-items: center; padding: 2px 10px 1px; background: #fff; color: var(--red); font-weight: 700; letter-spacing: 0.3em; border-radius: 3px; }
+body.live .bar .air { display: flex; }
+.link { display: flex; align-items: center; gap: 7px; }
+.link .dot { width: 8px; height: 8px; border-radius: 50%; background: #4fd1a5; }
+body.lost .link { color: var(--amber); }
+body.lost .link .dot { background: none; border: 1px solid var(--amber); }
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 4px var(--red); opacity: 0; transition: opacity 0.12s; }
+body.live .frame { opacity: 1; }
+
+/* ---- the stage: one section per mode ---- */
+.stage { position: relative; min-height: 0; min-width: 0; }
+.mode { display: none; height: 100%; min-height: 0; min-width: 0; }
+body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: grid; }
+.big { font-family: var(--disp); font-weight: 700; line-height: 0.92; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.card { min-width: 0; min-height: 0; padding: 1.6vh 1.5vw; background: var(--panel); border: 1px solid var(--line); border-radius: 1.4vh; overflow: hidden; }
+.title { font-family: var(--disp); font-weight: 700; line-height: 1.08; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { font-size: 2.5vh; font-weight: 600; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta b { color: var(--ink); font-weight: 600; }
+.who { font-size: 2.5vh; font-weight: 500; line-height: 1.3; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.who b { color: var(--ink); font-weight: 700; }
+.tags { display: flex; gap: 0.6vw; flex-wrap: wrap; }
+.tag { padding: 0.4vh 0.7vw 0.3vh; font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; border-radius: 0.5vh; white-space: nowrap; }
+.tag.warn { background: var(--amber); color: #201400; }
+.tag.soft { border: 1px solid var(--line); color: var(--dim); }
+.tags:empty { display: none; }
+.go { flex: none; padding: 0 2.4vw; background: var(--acc); color: #06110d; font-family: var(--disp); font-weight: 700; letter-spacing: 0.12em; border-radius: 1.2vh; }
+.go:active { opacity: 0.7; }
+.slot:empty { display: none; }
+
+/* free */
+.m-free { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 1.6vh 1.6vw; }
+.m-free .lead { display: flex; flex-direction: column; justify-content: center; gap: 1vh; min-width: 0; padding-left: 0.4vw; }
+.m-free #freeFor { font-size: 19vh; color: var(--acc); }
+.m-free #freeFor small { font-size: 0.42em; margin-left: 0.12em; letter-spacing: 0; }
+.m-free .next { display: flex; flex-direction: column; gap: 1vh; }
+.m-free .next .title { font-size: 4.6vh; }
+.m-free .next .then { margin-top: auto; padding-top: 1vh; border-top: 1px solid var(--line); }
+.m-free .next .then .label { color: var(--dim); }
+.m-free .next .slot { display: flex; }
+.m-free .next .go { height: 7.4vh; font-size: 3vh; }
+.day { grid-column: 1 / 3; }
+.day .track { position: relative; height: 3.4vh; background: var(--panel); border: 1px solid var(--line); border-radius: 0.6vh; overflow: hidden; }
+.day .ev { position: absolute; top: 0; bottom: 0; background: var(--faint); border-left: 1px solid var(--bg); }
+.day .ev.tent { background: repeating-linear-gradient(-45deg, var(--faint) 0, var(--faint) 3px, transparent 3px, transparent 6px); }
+.day .ev.cur, .day .ev.nxt { background: var(--acc); }
+.day .past { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, 0.45); }
+.day .now { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--ink); }
+.day .hours { position: relative; height: 15px; margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--faint); }
+.day .hours span { position: absolute; transform: translateX(-50%); }
+
+/* soon */
+.m-soon { grid-template-columns: minmax(0, 1fr) 30vw; gap: 1.6vw; }
+.m-soon .info { display: flex; flex-direction: column; justify-content: center; gap: 1.2vh; min-width: 0; padding-left: 0.4vw; }
+.m-soon #soonIn { font-size: 15vh; color: var(--acc); }
+.m-soon .title { font-size: 5.6vh; }
+.m-soon .slot { display: flex; }
+.m-soon .go { flex: 1; font-size: 9vh; border-radius: 2vh; }
+.m-soon .nojoin { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 1vw; border: 2px dashed var(--line); border-radius: 2vh; font-size: 2.6vh; color: var(--dim); }
+
+/* live */
+.m-live { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.6vw; }
+.m-live .now { display: flex; flex-direction: column; justify-content: center; gap: 0.8vh; min-width: 0; padding-left: 0.4vw; }
+.m-live #left { font-size: 15vh; color: var(--acc); }
+body.live .m-live #left, body.live .m-free #freeFor, body.live .m-soon #soonIn { color: #fff; }
+.m-live.closing #left { color: var(--amber); }
+.m-live .title { font-size: 4.2vh; -webkit-line-clamp: 1; }
+.m-live .prog { height: 1.2vh; background: var(--panel-hi); border-radius: 0.6vh; overflow: hidden; }
+.m-live .prog i { display: block; height: 100%; width: 0; background: var(--acc); }
+.m-live .after { display: flex; flex-direction: column; gap: 0.8vh; justify-content: center; }
+.m-live .after .title { font-size: 3.6vh; }
+.m-live .after.hard { border-color: var(--amber); }
+.m-live .after.hard .label { color: var(--amber); }
+.m-live .after .slot { display: flex; margin-top: 0.4vh; }
+.m-live .after .go { height: 6.4vh; font-size: 2.8vh; }
+
+/* end of day */
+.m-eod { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.6vw; }
+.m-eod .lead { display: flex; flex-direction: column; justify-content: center; gap: 1vh; padding-left: 0.4vw; min-width: 0; }
+.m-eod .lead .big { font-size: 10vh; color: var(--acc); white-space: normal; line-height: 1; }
+.m-eod .tom { display: flex; flex-direction: column; gap: 1vh; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.8vw; }
+.stat b { display: block; font-family: var(--disp); font-size: 3.9vh; font-weight: 700; line-height: 1; white-space: nowrap; }
+.stat span { font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+.rows { display: grid; gap: 0.4vh; margin-top: 0.4vh; min-height: 0; overflow: hidden; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.8vw; align-items: baseline; font-size: 2.5vh; white-space: nowrap; }
+.row b { font-family: var(--disp); font-weight: 700; color: var(--acc); }
+.row span { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.row em { font-style: normal; font-size: var(--small); color: var(--dim); }
+
+/* incoming call (board-core.js) is redundant here: "soon" is the same job */
+.call { display: none !important; }
+
+/* ---- strip: music and unread ---- */
+.strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.6vw; min-height: 0; min-width: 0; }
+.music { display: flex; align-items: center; gap: 0.6vw; min-width: 0; padding: 0 0.6vw 0 1.2vw; background: var(--panel); border: 1px solid var(--line); border-radius: 1.2vh; }
+.music .tt { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.8vw; white-space: nowrap; cursor: pointer; }
+.music .tt i { flex: none; align-self: center; font-size: 2.6vh; color: var(--acc); }
+.music .tt b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.6vh; font-weight: 700; }
+.music .tt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.2vh; color: var(--dim); }
+.music button { flex: none; width: 5vw; height: 5.6vh; display: flex; align-items: center; justify-content: center; font-size: 2.8vh; color: var(--dim); border-radius: 0.8vh; }
+.music button:active { color: var(--acc); background: var(--panel-hi); }
+.music .play { color: var(--ink); }
+.sigs { display: flex; gap: 0.6vw; }
+.sig { display: flex; align-items: center; gap: 0.6vw; padding: 0 1vw; background: var(--panel); border: 1px solid var(--line); border-radius: 1.2vh; font-size: var(--small); font-weight: 700; letter-spacing: 0.1em; color: var(--faint); text-transform: uppercase; white-space: nowrap; }
+.sig .c { min-width: 1.2em; text-align: center; font-family: var(--disp); font-size: 3vh; font-weight: 700; letter-spacing: 0; }
+.sig .c:empty::before { content: '\00B7'; }
+.sig.attention { color: var(--ink); border-color: var(--acc); }
+.sig.attention .c { color: var(--acc); }
+.sig.urgent { color: #fff; background: var(--red); border-color: var(--red); }
+.sig:active { background: var(--panel-hi); }
+
+/* ---- the three controls: always here, large only in a meeting ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--gap); min-height: 0; }
+.key { display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; background: var(--panel); border: 2px solid var(--line); border-radius: 1.6vh; transition: transform 0.06s; }
+.key:active { transform: scale(0.985); }
+.key i { font-size: 5.4vh; color: var(--dim); }
+.key .txt { display: flex; flex-direction: column; gap: 0.3vh; min-width: 0; text-align: left; }
+.key .name { font-family: var(--disp); font-size: 3.6vh; font-weight: 700; letter-spacing: 0.02em; line-height: 1; white-space: nowrap; }
+.key .hint { font-size: 11px; font-weight: 700; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
+body[data-mode="live"] .key { flex-direction: column; gap: 1vh; }
+body[data-mode="live"] .key i { font-size: 9vh; }
+body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
+body[data-mode="live"] .key .name { font-size: 5vh; }
+#mic.safe { border-color: var(--acc); }
+#mic.safe i { color: var(--acc); }
+#talk { background: var(--panel-hi); }
+#mic.hot, #talk.hot { color: var(--red); background: #fff; border-color: #fff; }
+#mic.hot i, #mic.hot .hint, #talk.hot i, #talk.hot .hint { color: var(--red); }
+#talk.hot { transform: scale(0.985); }
+/* camera on: amber, because red belongs to the mic */
+#cam.hot { color: #201400; background: var(--amber); border-color: var(--amber); }
+#cam.hot i, #cam.hot .hint { color: #201400; }
+
+/* ---- sheets: playlists and the design switcher (board-core.js) ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(4, 6, 8, 0.9); display: none; align-items: center; justify-content: center; }
+.sheet.open { display: flex; }
+.sheet .box { width: 42vw; max-width: 90vw; max-height: 88vh; overflow-y: auto; padding: 0 1.2vw 1.2vh; background: var(--panel); border: 1px solid var(--line); border-radius: 1.4vh; }
+.sheet .box .label { padding: 1.4vh 0.4vw 1vh; border-bottom: 1px solid var(--line); }
+.sheet .pl { display: block; width: 100%; height: 8vh; padding: 0 1vw; text-align: left; border-bottom: 1px solid var(--line); font-family: var(--disp); font-size: 3.4vh; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet .pl.sub { padding-left: 3.4vw; }
+.sheet .pl:active, .sheet .pl.cur { background: var(--panel-hi); color: var(--acc); }
+.sheet .pl small { margin-left: 10px; font-family: var(--body); font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; }
+</style>
+</head>
+<body data-mode="free">
+<div class="frame"></div>
+<div class="call" id="call"><span id="callWhen"></span><b id="callTitle"></b><button id="callJoin"></button></div>
+
+<div class="deck">
+    <header class="bar">
+        <span class="mark">GEEKSPOONS</span>
+        <span id="clock"></span>
+        <span id="date"></span>
+        <span id="wx"></span>
+        <span class="spacer"></span>
+        <span class="air">ON AIR</span>
+        <span id="batt"></span>
+        <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
+    </header>
+
+    <main class="stage">
+        <section class="mode m-free">
+            <div class="lead">
+                <span class="label" id="freeLabel">Free for</span>
+                <div class="big" id="freeFor"></div>
+                <div class="meta" id="freeUntil"></div>
+            </div>
+            <div class="card next">
+                <span class="label">Next</span>
+                <div class="title" id="nTitle"></div>
+                <div class="meta" id="nWhen"></div>
+                <div class="who" id="nWho"></div>
+                <div class="tags" id="nTags"></div>
+                <div class="then"><span class="label" id="nThenLabel">After that</span><div class="rows" id="nRows"></div></div>
+                <div class="slot" id="nJoin"></div>
+            </div>
+            <div class="day">
+                <div class="track" id="dayTrack"></div>
+                <div class="hours" id="dayHours"></div>
+            </div>
+        </section>
+
+        <section class="mode m-soon">
+            <div class="info">
+                <span class="label" id="soonLabel">Starts in</span>
+                <div class="big" id="soonIn"></div>
+                <div class="title" id="sTitle"></div>
+                <div class="who" id="sWho"></div>
+                <div class="tags" id="sTags"></div>
+            </div>
+            <div class="slot" id="sJoin"></div>
+        </section>
+
+        <section class="mode m-live" id="mLive">
+            <div class="now">
+                <span class="label" id="liveLabel">Time left</span>
+                <div class="big" id="left"></div>
+                <div class="prog"><i id="prog"></i></div>
+                <div class="title" id="lTitle"></div>
+                <div class="who" id="lWho"></div>
+            </div>
+            <div class="card after" id="after">
+                <span class="label" id="aLabel">Then</span>
+                <div class="title" id="aTitle"></div>
+                <div class="meta" id="aWhen"></div>
+                <div class="who" id="aWho"></div>
+                <div class="tags" id="aTags"></div>
+                <div class="slot" id="aJoin"></div>
+            </div>
+        </section>
+
+        <section class="mode m-eod">
+            <div class="lead">
+                <span class="label">Today</span>
+                <div class="big">That&rsquo;s the day.</div>
+                <div class="meta" id="eodToday"></div>
+            </div>
+            <div class="card tom">
+                <span class="label" id="tomLabel">Tomorrow</span>
+                <div class="stats">
+                    <div class="stat"><b id="tFirst">&ndash;</b><span>first</span></div>
+                    <div class="stat"><b id="tCount">&ndash;</b><span>meetings</span></div>
+                    <div class="stat"><b id="tHours">&ndash;</b><span>booked</span></div>
+                    <div class="stat"><b id="tGap">&ndash;</b><span>longest gap</span></div>
+                </div>
+                <div class="rows" id="tRows"></div>
+            </div>
+        </section>
+    </main>
+
+    <div class="strip">
+        <div class="music">
+            <div class="tt" id="plOpen"><i class="ph-bold ph-music-notes"></i><b id="track">—</b><span id="artist"></span></div>
+            <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+            <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+            <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+        </div>
+        <div class="sigs">
+            <button class="sig" data-sig="outlookweb" data-act="app_outlookweb">Mail<span class="c"></span></button>
+            <button class="sig" data-sig="teams" data-act="app_teams">Teams<span class="c"></span></button>
+            <button class="sig" data-sig="slack" data-act="app_slack">Slack<span class="c"></span></button>
+            <button class="sig" data-sig="messages" data-act="app_messages">Msgs<span class="c"></span></button>
+        </div>
+    </div>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
+    </footer>
+</div>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
+const MIN = 60e3, SOON = 5 * MIN, BACK_TO_BACK = 5 * MIN, EOD_HOUR = 15;
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+const T = (e) => new Date(e.start).getTime(), E = (e) => new Date(e.end).getTime();
+const when = (e, now) => { const d = new Date(e.start); return (sameDay(d, now) ? '' : d.toLocaleDateString([], { weekday: 'short' }) + ' ') + B.tf(d) + ' – ' + B.tf(new Date(e.end)); };
+// "47 min", "2h 10m": a length of time, as opposed to B.countdown's clock.
+const span = (ms) => { const m = Math.max(0, Math.round(ms / MIN)); return m < 60 ? [m, 'min'] : [Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + pad(m % 60) : ''), m % 60 ? 'm' : '']; };
+const spanText = (ms) => span(ms).join(span(ms)[1] === 'min' ? ' ' : '');
+const first = (n) => String(n).split(/[ ,]/)[0];
+
+// Who is in it. Only the calendar helper supplies people; the feed has none.
+function who(e) {
+    const p = e && e.people;
+    if (!p || !p.names) return e && e.organizer ? 'From <b>' + esc(e.organizer) + '</b>' : '';
+    if (p.count <= 1) return 'Just you';
+    if (p.count === 2 && p.names.length === 1) return '1:1 with <b>' + esc(p.names[0]) + '</b>';
+    const shown = p.names.slice(0, 4).map(first), more = p.count - 1 - shown.length;
+    const org = e.organizer && !e.mine ? '<b>' + esc(e.organizer) + '</b> · ' : e.mine ? '<b>Yours</b> · ' : '';
+    return org + p.count + ' people: ' + esc(shown.join(', ')) + (more > 0 ? ' +' + more : '');
+}
+function tags(e) {
+    if (!e) return '';
+    let h = '';
+    if (e.tentative) h += '<span class="tag warn">Not accepted</span>';
+    if (e.people && e.people.count > 2 && e.people.accepted + e.people.tentative <= 1) h += '<span class="tag soft">No one has accepted</span>';
+    if (e.meeting === false) h += '<span class="tag soft">No link</span>';
+    return h;
+}
+const joinBtn = (e, now, text) => B.joinable(e, now) ? '<button class="go" data-join="' + esc(e.joinURL) + '">' + (text || 'JOIN') + '</button>' : '';
+
+// ---------------------------------------------------------------- modes
+function renderFree(now, ag, today) {
+    const nxt = ag.nxt, t = now.getTime();
+    const nextToday = nxt && sameDay(new Date(nxt.start), now);
+    if (nextToday) {
+        const s = span(ag.until);
+        B.setText('freeLabel', 'Free for');
+        B.setHTML($('freeFor'), s[0] + '<small>' + s[1] + '</small>');
+        B.setText('freeUntil', 'until ' + B.tf(new Date(nxt.start)));
+    } else {
+        B.setText('freeLabel', 'Free');
+        B.setHTML($('freeFor'), 'all day');
+        B.setText('freeUntil', today.length ? 'Nothing else today' : 'Nothing on the calendar today');
+    }
+    B.setText('nTitle', nxt ? (nxt.title || 'Untitled') : 'Nothing coming up');
+    B.setText('nWhen', nxt ? when(nxt, now) + ' · ' + spanText(E(nxt) - T(nxt)) : '');
+    B.setHTML($('nWho'), who(nxt));
+    B.setHTML($('nTags'), tags(nxt));
+    B.setHTML($('nJoin'), nxt ? joinBtn(nxt, now, 'JOIN EARLY') : '');
+    const rest = ag.evs.filter(e => e !== nxt && T(e) > t).slice(0, 3);
+    $('nThenLabel').style.display = rest.length ? '' : 'none';
+    B.setHTML($('nRows'), rest.map(e => '<div class="row"><b>' + esc((sameDay(new Date(e.start), now) ? '' : new Date(e.start).toLocaleDateString([], { weekday: 'short' }) + ' ') + B.tf(new Date(e.start))) + '</b><span>' + esc(e.title || 'Untitled') + '</span><em>' + (e.tentative ? 'not accepted' : e.people && e.people.count > 1 ? e.people.count + ' people' : '') + '</em></div>').join(''));
+
+    // The day as a strip: 8a to 6p, wider if a meeting falls outside.
+    let h0 = 8, h1 = 18;
+    today.forEach(e => { h0 = Math.min(h0, new Date(e.start).getHours()); h1 = Math.max(h1, Math.ceil((E(e) - new Date(now).setHours(0, 0, 0, 0)) / 3600e3)); });
+    h0 = Math.min(h0, now.getHours()); h1 = Math.min(24, Math.max(h1, now.getHours() + 1));
+    const d0 = new Date(now).setHours(h0, 0, 0, 0), len = (h1 - h0) * 3600e3, pct = (ms) => (Math.max(0, Math.min(1, (ms - d0) / len)) * 100).toFixed(2);
+    const key = today.map(e => e.start + e.end).join() + h0 + h1 + (nxt ? nxt.start : '') + Math.floor(t / MIN);
+    if ($('dayTrack')._k === key) return;
+    $('dayTrack')._k = key;
+    $('dayTrack').innerHTML = today.map(e => '<div class="ev' + (e.tentative ? ' tent' : '') + (e === nxt ? ' nxt' : '') + '" style="left:' + pct(T(e)) + '%;width:' + (pct(E(e)) - pct(T(e))).toFixed(2) + '%"></div>').join('') +
+        '<div class="past" style="width:' + pct(t) + '%"></div><div class="now" style="left:' + pct(t) + '%"></div>';
+    let hrs = '';
+    for (let h = h0; h <= h1; h += (h1 - h0 > 12 ? 2 : 1)) hrs += '<span style="left:' + ((h - h0) / (h1 - h0) * 100).toFixed(2) + '%">' + ((h % 12) || 12) + (h < 12 || h === 24 ? 'a' : 'p') + '</span>';
+    $('dayHours').innerHTML = hrs;
+}
+
+function renderSoon(now, ag) {
+    const e = ag.nxt;
+    B.setText('soonLabel', 'Starts in');
+    B.setText('soonIn', B.countdown(ag.until));
+    B.setText('sTitle', e.title || 'Untitled');
+    B.setHTML($('sWho'), who(e));
+    B.setHTML($('sTags'), tags(e));
+    B.setHTML($('sJoin'), joinBtn(e, now) || '<div class="nojoin">No meeting link on this one</div>');
+}
+
+function renderLive(now, ag) {
+    const cur = ag.cur, nxt = ag.nxt;
+    cls($('mLive'), 'closing', ag.closing);
+    B.setText('liveLabel', ag.closing ? 'Wrap up' : 'Time left');
+    B.setText('left', B.countdown(ag.left));
+    $('prog').style.width = ((1 - ag.frac) * 100).toFixed(1) + '%';
+    B.setText('lTitle', cur.title || 'Untitled');
+    B.setHTML($('lWho'), who(cur) + (B.joinable(cur, now) && cur.joinURL ? '' : ''));
+    // What comes after: a hard stop if the next one starts within five
+    // minutes of this one ending, otherwise how long the gap is.
+    const gap = nxt ? T(nxt) - E(cur) : Infinity, hard = gap <= BACK_TO_BACK;
+    cls($('after'), 'hard', hard);
+    B.setText('aLabel', hard ? 'Hard stop · back to back' : nxt && sameDay(new Date(nxt.start), now) ? 'Then ' + spanText(gap) + ' free' : 'Then free');
+    B.setText('aTitle', nxt ? (nxt.title || 'Untitled') : 'Nothing after this');
+    B.setText('aWhen', nxt ? when(nxt, now) : '');
+    B.setHTML($('aWho'), who(nxt));
+    B.setHTML($('aTags'), tags(nxt));
+    // Not joined yet? The current meeting's JOIN stays here for its first minutes.
+    const lateJoin = now.getTime() - T(cur) < 10 * MIN ? joinBtn(cur, now, 'JOIN NOW') : '';
+    B.setHTML($('aJoin'), lateJoin || (hard ? joinBtn(nxt, now, 'JOIN NEXT') : ''));
+}
+
+function renderEod(now, ag, today) {
+    const done = today.filter(e => E(e) <= now.getTime());
+    const mins = done.reduce((a, e) => a + (E(e) - T(e)), 0);
+    B.setText('eodToday', done.length ? done.length + ' meeting' + (done.length > 1 ? 's' : '') + ', ' + spanText(mins) + ' in them' : 'No meetings today');
+    // The next day that has anything on it.
+    const later = ag.evs.filter(e => T(e) > now.getTime() && !sameDay(new Date(e.start), now));
+    const day = later.length ? new Date(later[0].start) : null;
+    const evs = day ? later.filter(e => sameDay(new Date(e.start), day)) : [];
+    const tomorrow = new Date(now.getTime() + 86400e3);
+    B.setText('tomLabel', !day ? 'Coming up' : sameDay(day, tomorrow) ? 'Tomorrow' : day.toLocaleDateString([], { weekday: 'long' }));
+    B.setText('tFirst', evs.length ? B.tf(new Date(evs[0].start)) : '–');
+    B.setText('tCount', evs.length || '–');
+    B.setText('tHours', evs.length ? spanText(evs.reduce((a, e) => a + (E(e) - T(e)), 0)) : '–');
+    // Longest clear run between 9 and 5.
+    let gap = 0;
+    if (day) {
+        let p = new Date(day).setHours(9, 0, 0, 0);
+        const end = new Date(day).setHours(17, 0, 0, 0);
+        evs.forEach(e => { gap = Math.max(gap, Math.min(T(e), end) - p); p = Math.max(p, E(e)); });
+        gap = Math.max(gap, end - p);
+    }
+    B.setText('tGap', day ? spanText(gap) : '–');
+    B.setHTML($('tRows'), evs.slice(0, 5).map(e => '<div class="row"><b>' + esc(B.tf(new Date(e.start))) + '</b><span>' + esc(e.title || 'Untitled') + '</span><em>' + (e.tentative ? 'not accepted' : e.people && e.people.count > 1 ? e.people.count + ' people' : '') + '</em></div>').join(''));
+}
+
+const cls = (el, c, on) => { if (el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); };
+
+B.render = (now) => {
+    const ag = B.agenda(now);
+    const today = ag.evs.filter(e => sameDay(new Date(e.start), now));
+    const moreToday = ag.nxt && sameDay(new Date(ag.nxt.start), now);
+    const mode = ag.cur ? 'live' : ag.nxt && ag.until <= SOON ? 'soon' : !moreToday && now.getHours() >= EOD_HOUR ? 'eod' : 'free';
+    if (document.body.getAttribute('data-mode') !== mode) document.body.setAttribute('data-mode', mode);
+    B.setText('clock', B.tf(now));
+    if (mode === 'live') renderLive(now, ag);
+    else if (mode === 'soon') renderSoon(now, ag);
+    else if (mode === 'eod') renderEod(now, ag, today);
+    else renderFree(now, ag, today);
+};
+B.start();
+</script>
+</body>
+</html>

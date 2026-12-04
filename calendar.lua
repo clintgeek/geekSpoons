@@ -9,7 +9,29 @@ local REFRESH_INTERVAL = 60 -- 1 minute in seconds
 -- latch below stays set and the calendar stops refreshing for the session.
 local FETCH_TIMEOUT = 45
 
+-- The helper app (helper/main.swift) reads the Mac's own calendar store and
+-- writes this file whenever the calendar changes, and once a minute. It
+-- carries what the published feed never had (attendees, organizer,
+-- availability). The feed stays as the fallback: it is used whenever the
+-- file is missing, stale, or the helper was refused calendar access.
+local HELPER_DIR = os.getenv("HOME") .. "/Library/Application Support/GeekSpoons"
+local HELPER_FILE = HELPER_DIR .. "/calendar.json"
+local HELPER_MAX_AGE = 180 -- seconds; the helper rewrites the file every 60
+
 local cachedState = { available = false, title = "Loading calendar..." }
+local helperWatcher = nil
+
+local function readHelper()
+    local attr = hs.fs.attributes(HELPER_FILE)
+    if not attr or os.time() - attr.modification > HELPER_MAX_AGE then return nil end
+    local f = io.open(HELPER_FILE, "r")
+    if not f then return nil end
+    local raw = f:read("*a")
+    f:close()
+    local ok, data = pcall(hs.json.decode, raw)
+    if not ok or type(data) ~= "table" or data.denied then return nil end
+    return data
+end
 local refreshTimer = nil
 local running = false
 local taskRef = nil -- keep hs.task alive so GC doesn't collect it before completion
@@ -25,6 +47,15 @@ local function finish()
 end
 
 local function refresh()
+    local fromHelper = readHelper()
+    if fromHelper then
+        cachedState = fromHelper
+        return
+    end
+    if ICS_URL == "" then
+        cachedState = { available = false, title = "No calendar source" }
+        return
+    end
     if running then return end
     running = true
 
@@ -72,13 +103,21 @@ end
 
 function calendar.start()
     if refreshTimer then refreshTimer:stop() end
+    if helperWatcher then helperWatcher:stop() end
     if ICS_URL == "" then
-        cachedState = { available = false, title = "No calendar URL configured" }
-        print("[calendar] CALENDAR_ICS_URL not set in .env — calendar disabled")
-        return
+        print("[calendar] CALENDAR_ICS_URL not set in .env; relying on the helper app alone")
     end
     refresh()
     refreshTimer = hs.timer.doEvery(REFRESH_INTERVAL, refresh)
+    -- Pick up the helper's rewrites as they happen, not on the next tick.
+    if hs.fs.attributes(HELPER_DIR) then
+        helperWatcher = hs.pathwatcher.new(HELPER_DIR, function(files)
+            for _, f in ipairs(files) do
+                if f:sub(-13) == "calendar.json" then refresh() return end
+            end
+        end)
+        helperWatcher:start()
+    end
 end
 
 return calendar
