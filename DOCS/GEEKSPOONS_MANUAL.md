@@ -283,7 +283,7 @@ The board has several designs. Tap the **GEEKSPOONS** wordmark in the top-left c
 |---|---|---|
 | Next | `/next` | v2. The 12-hour dial (rim carries the next eleven hours, hatched when not accepted, clashes on an inner ring) beside the reactive stage from `B.stage`. No agenda list, volume, output, SNAP or REC |
 | Horizon | `/horizon` | v2. Slab clock, the reactive stage from `B.stage`, and the strip chart of the day sliding under a fixed now line (hatched when not accepted, clashes in lanes). No album art, volume, output, SNAP or REC |
-| Terminal | `/terminal` | Green-phosphor console with the calendar as a listing |
+| Terminal | `/terminal` | v2. Green-phosphor console. The STATUS box is the main readout (stretched clock, MODE, the count, a text progress bar); the right-hand box runs one program per mode from `B.stage`: the calendar listing, a reverse-video incoming call, the session, tomorrow. No volume, output, SNAP or REC |
 | Halo | `/halo` | No panels. Says what is going on in plain words ("Free for 18:42, until Stand-up at 3:00p"), with the day as one arc and a light at "now". The light and the accent colour follow the moment: teal when free, gold within 10 minutes of a meeting or its end, blue in a meeting, red when the mic is live |
 | Neon | `/neon` | v2. Yellow slab with the clock and day bar (turns red when the mic is live) beside the reactive stage from `B.stage`. No job queue, volume, output, SNAP or REC |
 | Guide | `/guide` | Hitchhiker's homage. "DON'T PANIC" in large friendly letters when free ("PANIC" when the mic is live), and the meeting in focus as a Guide entry with a dry remark |

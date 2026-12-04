@@ -2,7 +2,7 @@
 <html lang="en" data-board="terminal">
 <head>
 <meta charset="UTF-8">
-<meta name="board" content="Terminal|green phosphor">
+<meta name="board" content="Terminal|green phosphor (v2)">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#020804">
@@ -14,12 +14,24 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
 <style>
-/* GeekSpoons board: Terminal.
-   A green-phosphor console: one pixel typeface, boxes with legends, a text
-   progress bar, the calendar as a listing. Markup, CSS and the drawing code
-   live here; everything that talks to the Mac is in board-core.js.
-   The scanlines are a single static gradient -- nothing animates but the
-   cursor, because the target is an old Fire HD 8. */
+/* GeekSpoons board: Terminal, on the v2 system.
+   A green-phosphor console: one pixel typeface, boxes with legends cut into
+   the border, key/value status lines, a text progress bar and listings.
+   A console shows one program at a time, so that is how it reacts.
+   body[data-mode] is free, soon, live or eod (B.stage in board-core.js owns
+   the logic and fills the right-hand box's ids):
+     free  STATUS box idles; the right box is the calendar listing
+     soon  the right box goes reverse video: an incoming call
+     live  SESSION, with the text progress bar running down
+     eod   the session is closed; tomorrow's listing
+   The STATUS box is the main readout in every mode: the clock, MODE, the
+   count and the bar. In a meeting the keys double in height and the clock
+   gives up the room.
+   Red is the mic and urgent unread and nothing else. The scanlines are one
+   static gradient; nothing animates but the cursor.
+   Variable names and .time .hm are unchanged, so skin-terminal-*.css fits.
+   Gone from the old Terminal: volume, output, SNAP and REC.
+   Sizes are in vw / vh: the Fire lays the page out at 961x601. */
 :root {
     --bg: #020804;
     --fg: #4dff88;
@@ -30,7 +42,11 @@
     --red: #ff4d4d;
     --mono: 'VT323', ui-monospace, Menlo, monospace;
     --gap: 14px;
+    --ctl: 15vh;
+    --clock: 30vh;
 }
+body[data-mode="live"] { --ctl: 30vh; --clock: 17vh; }
+body[data-mode="eod"] { --ctl: 12vh; }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); }
 body { color: var(--fg); font-family: var(--mono); font-size: 3vh; line-height: 1.1; text-transform: uppercase; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
@@ -39,267 +55,292 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 3px var(--red); opacity: 0; }
 body.live .frame { opacity: 1; }
 
-.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 26vh; gap: var(--gap); }
+.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 7.4vh var(--ctl); gap: var(--gap); }
 
 /* ---- prompt line ---- */
-.bar { display: flex; align-items: center; gap: 16px; margin: 0 -14px; padding: 0 14px; color: var(--dim); white-space: nowrap; }
-.bar .mark { color: var(--fg); }
-.bar .cursor { width: 0.5em; height: 0.9em; background: var(--fg); animation: blink 1s steps(2, start) infinite; }
+.bar { display: flex; align-items: center; gap: 1.6vw; min-width: 0; margin: 0 -14px; padding: 0 14px; color: var(--dim); white-space: nowrap; }
+.bar .mark { color: var(--fg); cursor: pointer; }
+.bar .mark::before { content: '$ '; color: var(--dim); }
+.bar .cursor { flex: none; width: 0.5em; height: 0.9em; background: var(--fg); animation: blink 1s steps(2, start) infinite; }
 @keyframes blink { to { visibility: hidden; } }
+.bar #wx { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
 .bar .spacer { flex: 1; }
 .bar .air { display: none; }
 body.live .bar { background: var(--red); color: var(--ink); }
-body.live .bar .mark { color: var(--ink); }
+body.live .bar .mark, body.live .bar #wx, body.live .bar .mark::before { color: var(--ink); }
 body.live .bar .cursor { background: var(--ink); }
 body.live .bar .air { display: inline; }
-body.lost #linkText { color: var(--red); }
+body.lost #linkText { color: var(--amber); }
 body.live.lost #linkText { color: var(--ink); }
 
 /* ---- boxes with a legend cut into the border ---- */
-.box { position: relative; border: 1px solid var(--dim); padding: 14px 14px 10px; min-height: 0; min-width: 0; }
-.box > .legend { position: absolute; top: -0.55em; left: 12px; padding: 0 8px; background: var(--bg); color: var(--dim); font-size: 2.4vh; }
+.box { position: relative; border: 1px solid var(--dim); padding: 1.8vh 1.2vw 1vh; min-height: 0; min-width: 0; }
+.box > .legend { position: absolute; top: -0.55em; left: 12px; padding: 0 8px; background: var(--bg); color: var(--dim); font-size: 2.4vh; white-space: nowrap; }
 .box > .legend.r { left: auto; right: 12px; }
 
-.main { display: grid; grid-template-columns: 44% minmax(0, 1fr); gap: var(--gap); min-height: 0; padding-top: 6px; }
+.main { display: grid; grid-template-columns: 42% minmax(0, 1fr); gap: var(--gap); min-height: 0; min-width: 0; padding-top: 6px; }
 
-/* ---- time ---- */
-.time { display: flex; flex-direction: column; justify-content: space-between; }
+/* ---- STATUS: the clock and the count ---- */
+.time { display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
 /* Stretched tall: the pixel digits fill the box without getting wider. */
-.time .hm { height: 37vh; font-size: 34vh; line-height: 0.74; letter-spacing: -0.02em; white-space: nowrap; transform: scale(1, 1.45); transform-origin: 0 0; text-shadow: 0 0 18px rgba(77, 255, 136, 0.35); }
+.time .hm { height: calc(var(--clock) * 1.08); font-size: var(--clock); line-height: 0.74; letter-spacing: -0.02em; white-space: nowrap; transform: scale(1, 1.45); transform-origin: 0 0; text-shadow: 0 0 18px rgba(77, 255, 136, 0.35); }
 body.live .time .hm { color: var(--red); text-shadow: 0 0 18px rgba(255, 77, 77, 0.4); }
-.kv { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); column-gap: 10px; row-gap: 0.2vh; }
+.kv { display: grid; grid-template-columns: 4.6em minmax(0, 1fr); column-gap: 0.8vw; row-gap: 0.2vh; }
 .kv dt { color: var(--dim); }
 .kv dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kv .big { font-size: 5.6vh; line-height: 0.95; }
-.kv .big.closing { color: var(--red); }
+.kv .big { font-size: 6.4vh; line-height: 0.95; }
+.kv .big.warn { color: var(--amber); }
 .kv .barline { color: var(--dim); letter-spacing: 0.02em; }
 .kv .barline b { color: var(--fg); font-weight: normal; }
-.kv .barline.closing b { color: var(--red); }
 
-/* ---- right column ---- */
-.right { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: var(--gap); min-height: 0; min-width: 0; }
-.cal #rows { height: 100%; overflow: hidden; }
-.cal .row { display: grid; grid-template-columns: 4.2em 2.8em minmax(0, 1fr) auto; column-gap: 10px; align-items: center; height: 4.5vh; padding: 0 6px; }
-.cal .row .t, .cal .row .d { color: var(--dim); }
-.cal .row .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal .row .r { color: var(--dim); }
-.cal .row.now { background: var(--fg); color: var(--ink); }
-.cal .row.now .t, .cal .row.now .d, .cal .row.now .r { color: var(--ink); }
-.cal .row.soon .r { color: var(--amber); }
-.cal .day { color: var(--faint); height: 3.4vh; padding: 0 6px; white-space: nowrap; overflow: hidden; }
-.cal .join { padding: 0 6px; background: var(--ink); color: var(--fg); }
-.cal .row:not(.now) .join { background: var(--fg); color: var(--ink); }
-.cal .empty { color: var(--dim); padding: 6px; }
+/* ---- the right-hand box: one program per mode (filled by B.stage) ---- */
+.stage { overflow: hidden; }
+.mode { display: none; height: 100%; min-height: 0; min-width: 0; flex-direction: column; gap: 0.5vh; }
+body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: flex; }
+.legend .lg { display: none; }
+body:not([data-mode="free"]) #freeUntil { display: none; }
+body[data-mode="free"] .lg.free, body[data-mode="soon"] .lg.soon, body[data-mode="live"] .lg.live, body[data-mode="eod"] .lg.eod { display: inline; }
+.title { font-size: 5.2vh; line-height: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.title::before { content: '> '; color: var(--dim); }
+.meta { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who { color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.who b { color: var(--fg); font-weight: normal; }
+.tags { display: flex; gap: 1vw; flex-wrap: wrap; }
+.tags:empty, .slot:empty, .also:empty { display: none; }
+.tag { white-space: nowrap; }
+.tag::before { content: '['; } .tag::after { content: ']'; }
+.tag.warn { color: var(--amber); }
+.tag.soft { color: var(--dim); }
+.go { flex: none; padding: 0 1.2vw; background: var(--fg); color: var(--ink); white-space: nowrap; }
+.go::before { content: '[ '; } .go::after { content: ' ]'; }
+.go:active { background: var(--amber); }
+.slot { display: flex; }
+.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; color: var(--amber); }
+.also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .txt::before { content: '! '; }
+.also .txt b { font-weight: normal; margin-right: 0.6vw; }
+.also .txt b::after { content: ':'; }
+.also .txt i { font-style: normal; }
+.also .go { background: var(--amber); }
+.rows { margin-top: auto; min-height: 0; overflow: hidden; border-top: 1px dashed var(--faint); padding-top: 0.6vh; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 1vw; align-items: center; height: 4.3vh; white-space: nowrap; }
+.row b { font-weight: normal; color: var(--dim); }
+.row span { overflow: hidden; text-overflow: ellipsis; }
+.row em { font-style: normal; color: var(--dim); }
+.m-free .go { align-self: flex-start; font-size: 4vh; }
 
-.msg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-top: 12px; padding-bottom: 8px; }
-.sig { display: flex; justify-content: space-between; gap: 6px; padding: 2px 8px; color: var(--dim); min-width: 0; }
+/* soon: reverse video */
+body[data-mode="soon"] .stage { background: var(--fg); color: var(--ink); border-color: var(--fg); }
+body[data-mode="soon"] .stage > .legend { background: var(--fg); color: var(--ink); }
+.m-soon { justify-content: center; }
+.m-soon .title { font-size: 6.8vh; }
+.m-soon .title::before, .m-soon .who, .m-soon .who b { color: var(--ink); }
+.m-soon .tag.warn, .m-soon .tag.soft, .m-soon .also { color: var(--ink); }
+.m-soon .go { flex: 1; margin-top: 1vh; align-self: stretch; height: 11vh; font-size: 9vh; line-height: 11vh; text-align: center; background: var(--ink); color: var(--fg); }
+.m-soon .also .go { flex: none; margin: 0; align-self: auto; height: auto; font-size: inherit; line-height: inherit; }
+.m-soon .nojoin { margin-top: 1vh; }
+
+/* live */
+.m-live .sep { color: var(--faint); white-space: nowrap; overflow: hidden; }
+.m-live .then { display: flex; flex-direction: column; gap: 0.3vh; margin-top: auto; }
+.m-live .then .title { font-size: 4vh; -webkit-line-clamp: 1; }
+.m-live .then .title::before { content: ''; }
+.m-live #aLabel { color: var(--dim); }
+#after.hard #aLabel { color: var(--amber); }
+.m-live .go { align-self: flex-start; }
+
+/* end of day */
+.m-eod .kv { grid-template-columns: 7.4em minmax(0, 1fr); }
+.m-eod .kv dd { color: var(--fg); }
+
+/* the incoming-call banner is redundant here: "soon" is the same job */
+.call { display: none !important; }
+
+/* ---- strip: messages and the player, one line ---- */
+.strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap); min-height: 0; min-width: 0; }
+.play { display: flex; align-items: center; gap: 0.6vw; padding: 0 0.6vw 0 1.2vw; }
+.play .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.play .tt span { color: var(--dim); }
+.play .tt span:not(:empty)::before { content: ' -- '; }
+.play button { flex: none; width: 4.6vw; height: 5vh; font-size: 3vh; color: var(--dim); display: flex; align-items: center; justify-content: center; }
+.play button:active { color: var(--fg); }
+.play .pp { color: var(--fg); }
+.msg { display: flex; align-items: center; gap: 0.6vw; padding: 0 0.8vw; }
+.sig { display: flex; gap: 0.6vw; padding: 0.2vh 0.7vw; color: var(--dim); white-space: nowrap; }
 .sig:active { background: var(--faint); }
-.sig b { font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sig b { font-weight: normal; }
 .sig .c:empty::before { content: '0'; color: var(--faint); }
 .sig.attention { color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
 .sig.urgent { background: var(--red); color: var(--ink); }
 
-.play { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding-top: 12px; padding-bottom: 8px; }
-.play .tt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.play .tt span { color: var(--dim); }
-.play .tt span:not(:empty)::before { content: ' -- '; }
-.transport { display: flex; gap: 2px; }
-.transport button { width: 6vh; height: 5vh; font-size: 3vh; color: var(--dim); display: flex; align-items: center; justify-content: center; }
-.transport button:active, .transport button.on { color: var(--fg); }
-.transport .pp { color: var(--fg); }
-.play .trk { grid-column: 1 / -1; height: 2px; background: var(--faint); margin-top: 4px; }
-.play .fill { height: 100%; width: 0; background: var(--fg); transition: width 1s linear; }
-
-/* ---- control deck: same positions in every design ---- */
-.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 250px; gap: 12px; min-height: 0; }
-.key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6vh; border: 2px solid var(--dim); overflow: hidden; }
-.key .name { font-size: 5.6vh; line-height: 0.9; white-space: nowrap; }
-.key .name::before { content: '[ '; color: var(--dim); }
-.key .name::after { content: ' ]'; color: var(--dim); }
-.key .hint { color: var(--dim); font-size: 2.6vh; }
-.key:active { background: var(--faint); }
-.key.hot { background: var(--red); border-color: var(--red); color: var(--ink); }
-.key.hot .name::before, .key.hot .name::after, .key.hot .hint { color: var(--ink); }
+/* ---- the three keys: always here, large only in a meeting ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--gap); min-height: 0; }
+.key { display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; border: 1px solid var(--dim); transition: transform 0.06s; }
+.key:active { transform: scale(0.985); }
+.key i { font-size: 5vh; color: var(--dim); }
+.key .txt { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.key .name { font-size: 5vh; line-height: 0.95; white-space: nowrap; }
+.key .hint { font-size: 2.6vh; color: var(--dim); white-space: nowrap; }
+body[data-mode="live"] .key { flex-direction: column; gap: 0.6vh; }
+body[data-mode="live"] .key i { font-size: 9vh; }
+body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
+body[data-mode="live"] .key .name { font-size: 7vh; }
 #mic.safe { border-color: var(--fg); }
+#mic.safe i { color: var(--fg); }
 #talk { border-style: dashed; }
-#talk.hot { border-style: solid; }
+#mic.hot, #talk.hot { background: var(--red); border-color: var(--red); border-style: solid; color: var(--ink); }
+#mic.hot i, #mic.hot .hint, #talk.hot i, #talk.hot .hint { color: var(--ink); }
+#talk.hot { transform: scale(0.985); }
+/* camera on: amber, because red belongs to the mic */
+#cam.hot { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+#cam.hot i, #cam.hot .hint { color: var(--ink); }
 
-.aux { display: grid; grid-template-rows: 1.25fr 1fr 1fr; gap: 8px; min-height: 0; }
-.aux button { border: 1px solid var(--dim); display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--dim); min-width: 0; }
-.aux button:active { background: var(--faint); color: var(--fg); }
-.vol { display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 8px; }
-.vol .lvl { flex-direction: column; gap: 4px !important; color: var(--fg); }
-.segs { display: flex; gap: 3px; }
-.segs s { width: 6px; height: 12px; background: var(--faint); }
-.segs s.on { background: var(--fg); }
-.vol .lvl.off { color: var(--red); border-color: var(--red); }
-.vol .lvl.off .segs s.on { background: var(--red); }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.aux .out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* ---- sheets (playlists, design switcher) ---- */
-.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(1, 5, 2, 0.9); display: none; align-items: center; justify-content: center; }
+/* ---- sheets: playlists and the design switcher (board-core.js) ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(0, 4, 2, 0.92); display: none; align-items: center; justify-content: center; }
 .sheet.open { display: flex; }
-.sheet .box { max-height: 88vh; overflow-y: auto; }
-.sheet .pl.sub { padding-left: 44px; }
-.sheet .box { width: 560px; max-width: 90vw; background: var(--bg); border-color: var(--fg); padding: 16px; }
-.sheet .box .label { color: var(--dim); margin-bottom: 8px; }
-.sheet .pl { display: block; width: 100%; text-align: left; height: 8vh; padding: 0 12px; font-size: 4vh; }
+.sheet .box { width: 50vw; max-width: 90vw; max-height: 88vh; overflow-y: auto; background: var(--bg); border: 1px solid var(--fg); padding: 14px; }
+.sheet .box .label { display: block; margin-bottom: 8px; color: var(--dim); }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 7vh; padding: 0 12px; font-size: 4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet .pl::before { content: '> '; color: var(--dim); }
+.sheet .pl.sub { padding-left: 44px; }
 .sheet .pl:active, .sheet .pl.cur { background: var(--fg); color: var(--ink); }
 .sheet .pl small { font-size: 2.6vh; color: var(--dim); margin-left: 10px; }
 .sheet .pl.cur small, .sheet .pl:active small { color: var(--ink); }
-/* the wordmark opens the design switcher (board-core.js) */
-.bar .mark { align-self: stretch; display: flex; align-items: center; cursor: pointer; }
 </style>
 </head>
-<body>
-<div class="frame"></div>
+<body data-mode="free">
 <div class="scan"></div>
+<div class="frame"></div>
+<div class="call" id="call"><span id="callWhen"></span><b id="callTitle"></b><button id="callJoin"></button></div>
 
 <div class="deck">
     <header class="bar">
-        <span class="mark">geekspoons@desk:~$</span>
+        <span class="mark">GEEKSPOONS</span>
         <span class="cursor"></span>
+        <span id="date"></span>
+        <span id="wx"></span>
+        <span class="spacer"></span>
         <span class="air">*** ON AIR ***</span>
         <span class="spacer"></span>
-        <span id="wx"></span>
-        <span id="date"></span>
         <span id="batt"></span>
         <span id="linkText">LINKED</span>
     </header>
 
     <main class="main">
         <section class="box time">
-            <span class="legend">TIME</span>
-            <span class="legend r" id="ss"></span>
+            <span class="legend">STATUS</span>
+            <span class="legend r" id="ap"></span>
             <div class="hm" id="hm">--:--</div>
             <dl class="kv">
-                <dt id="k1">STATE</dt><dd id="state"></dd>
-                <dt id="k2">ENDS IN</dt><dd class="big" id="count"></dd>
-                <dt></dt><dd class="barline" id="barline"></dd>
-                <dt>WHAT</dt><dd id="what"></dd>
-                <dt>THEN</dt><dd id="then"></dd>
+                <dt>MODE</dt><dd id="kMode"></dd>
+                <dt id="kCountK">FREE</dt><dd class="big" id="kCount"></dd>
+                <dt>BAR</dt><dd class="barline" id="kBar"></dd>
             </dl>
         </section>
 
-        <div class="right">
-            <section class="box cal">
-                <span class="legend">CAL</span>
-                <span class="legend r" id="calNote"></span>
-                <div id="rows"></div>
-            </section>
-            <section class="box msg">
-                <span class="legend">MSG</span>
-                <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><b>Outlook</b><span class="c"></span></button>
-                <button class="sig" data-sig="teams" data-act="app_teams"><b>Teams</b><span class="c"></span></button>
-                <button class="sig" data-sig="slack" data-act="app_slack"><b>Slack</b><span class="c"></span></button>
-                <button class="sig" data-sig="messages" data-act="app_messages"><b>iMsg</b><span class="c"></span></button>
-            </section>
-            <section class="box play">
-                <span class="legend">SPOTIFY</span>
-                <div class="tt" id="plOpen"><b id="track" style="font-weight:normal">--</b><span id="artist"></span></div>
-                <div class="transport">
-                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
-                    <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
-                    <button class="pp" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
-                    <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
-                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
+        <section class="box stage">
+            <span class="legend"><span class="lg free">CAL --NEXT</span><span class="lg soon">*** INCOMING ***</span><span class="lg live">SESSION</span><span class="lg eod">CAL --TOMORROW</span></span>
+            <span class="legend r" id="freeUntil"></span>
+
+            <div class="mode m-free">
+                <div class="title" id="nTitle"></div>
+                <div class="meta" id="nWhen"></div>
+                <div class="who" id="nWho"></div>
+                <div class="tags" id="nTags"></div>
+                <div class="also" id="nAlso"></div>
+                <div class="also" id="fNow"></div>
+                <div class="slot" id="nJoin"></div>
+                <div class="rows" id="nRows"></div>
+            </div>
+
+            <div class="mode m-soon">
+                <div class="title" id="sTitle"></div>
+                <div class="who" id="sWho"></div>
+                <div class="tags" id="sTags"></div>
+                <div class="also" id="sAlso"></div>
+                <div class="slot" id="sJoin"></div>
+            </div>
+
+            <div class="mode m-live" id="mLive">
+                <div class="title" id="lTitle"></div>
+                <div class="who" id="lWho"></div>
+                <div class="also" id="lAlso"></div>
+                <div class="slot" id="lJoin"></div>
+                <div class="then" id="after">
+                    <div class="sep">----------------------------------------------------------------</div>
+                    <div id="aLabel">THEN</div>
+                    <div class="title" id="aTitle"></div>
+                    <div class="meta" id="aWhen"></div>
+                    <div class="tags" id="aTags"></div>
+                    <div class="slot" id="aJoin"></div>
                 </div>
-                <div class="trk"><div class="fill" id="fill"></div></div>
-            </section>
-        </div>
+            </div>
+
+            <div class="mode m-eod">
+                <dl class="kv">
+                    <dt>TODAY</dt><dd id="eodToday"></dd>
+                    <dt id="tomLabel">TOMORROW</dt><dd>&nbsp;</dd>
+                    <dt>FIRST</dt><dd id="tFirst"></dd>
+                    <dt>MEETINGS</dt><dd id="tCount"></dd>
+                    <dt>BOOKED</dt><dd id="tHours"></dd>
+                    <dt>LONGEST GAP</dt><dd id="tGap"></dd>
+                </dl>
+                <div class="rows" id="tRows"></div>
+            </div>
+        </section>
     </main>
 
-    <footer class="controls">
-        <button class="key safe" id="mic"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
-        <button class="key" id="talk"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
-        <button class="key" id="cam"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
-        <div class="aux">
-            <div class="vol">
-                <button data-act="audio_voldown">-</button>
-                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">--</span></button>
-                <button data-act="audio_volup">+</button>
-            </div>
-            <button class="out" data-act="audio_cycle"><span id="outName">Output</span></button>
-            <div class="pair">
-                <button data-act="snap_selection">Snap</button>
-                <button data-act="record_screen">Rec</button>
-            </div>
+    <div class="strip">
+        <div class="box play">
+            <span class="legend">PLAY</span>
+            <div class="tt" id="plOpen"><b id="track" style="font-weight:normal">—</b><span id="artist"></span></div>
+            <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+            <button class="pp" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+            <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
         </div>
+        <div class="box msg">
+            <span class="legend">MSG</span>
+            <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><b>MAIL</b><span class="c"></span></button>
+            <button class="sig" data-sig="teams" data-act="app_teams"><b>TEAMS</b><span class="c"></span></button>
+            <button class="sig" data-sig="slack" data-act="app_slack"><b>SLACK</b><span class="c"></span></button>
+            <button class="sig" data-sig="messages" data-act="app_messages"><b>SMS</b><span class="c"></span></button>
+        </div>
+    </div>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
     </footer>
 </div>
 
 <script src="/board-core.js"></script>
 <script>
 'use strict';
-const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
+// The right-hand box is filled by B.stage (board-core.js). This file draws
+// the STATUS box: the clock, the mode, the count and the text bar.
+const B = Board, $ = B.$;
+const BAR_N = 22;
+const bar = (frac) => { const n = Math.round(Math.max(0, Math.min(1, frac)) * BAR_N); return '[<b>' + '#'.repeat(n) + '</b>' + '-'.repeat(BAR_N - n) + ']'; };
 
-// ---------------------------------------------------------------- time + status
-const BAR_CELLS = 26;
-function renderTime(now) {
+B.render = (now) => {
+    const v = B.stage(now), ag = v.ag, t = now.getTime();
     B.setText('hm', B.hm(now));
-    B.setText('ss', ':' + pad(now.getSeconds()) + (now.getHours() < 12 ? ' AM' : ' PM'));
+    B.setText('ap', now.getHours() < 12 ? 'AM' : 'PM');
 
-    const ag = B.agenda(now), cur = ag.cur, nxt = ag.nxt;
-    if (cur) {
-        B.setText('state', 'in meeting');
-        B.setText('k2', 'ENDS IN');
-        B.setText('count', B.countdown(ag.left));
-        B.setText('what', cur.title || 'untitled');
-        B.setText('then', nxt ? B.tf(new Date(nxt.start)) + ' ' + (nxt.title || 'untitled') : 'nothing');
-    } else if (nxt) {
-        const s = new Date(nxt.start);
-        B.setText('state', 'free');
-        B.setText('k2', 'NEXT IN');
-        B.setText('count', B.countdown(ag.until));
-        B.setText('what', nxt.title || 'untitled');
-        B.setText('then', 'starts ' + (s.toDateString() === now.toDateString() ? '' : s.toLocaleDateString([], { weekday: 'short' }) + ' ') + B.tf(s));
-    } else {
-        B.setText('state', 'free');
-        B.setText('k2', 'NEXT IN');
-        B.setText('count', '--:--');
-        B.setText('what', 'nothing scheduled');
-        B.setText('then', '');
-    }
-    $('count').className = 'big' + (ag.closing ? ' closing' : '');
-    const lit = Math.round(ag.frac * BAR_CELLS);
-    B.setHTML($('barline'), '[<b>' + new Array(lit + 1).join('#') + '</b>' + new Array(BAR_CELLS - lit + 1).join('.') + ']');
-    $('barline').className = 'barline' + (ag.closing ? ' closing' : '');
-}
-
-// ---------------------------------------------------------------- calendar listing
-function renderCal(now) {
-    const today = now.toDateString();
-    const list = B.state.schedule.filter(e => new Date(e.end) > now).slice(0, 6);
-    if (!list.length) { B.setHTML($('rows'), '<div class="empty">no upcoming events</div>'); B.setText('calNote', ''); return; }
-    let html = '', day = today, left = 0;
-    list.forEach(e => {
-        const s = new Date(e.start), en = new Date(e.end);
-        if (s.toDateString() === today && !e.allDay) left++;
-        if (s.toDateString() !== day && s > now) {
-            day = s.toDateString();
-            html += '<div class="day">-- ' + esc(s.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })) + ' ------------------------------------------------</div>';
-        }
-        const isNow = s <= now && now < en, mins = Math.round((s - now) / 60000);
-        const soon = !isNow && mins <= 15;
-        let rel = '';
-        if (isNow) rel = '&lt;now&gt;';
-        else if (mins < 60) rel = '+' + mins + 'm';
-        else if (mins < 600) rel = '+' + Math.floor(mins / 60) + 'h' + pad(mins % 60);
-        const tail = (!e.allDay && B.joinable(e, now))
-            ? '<button class="join" data-join="' + esc(e.joinURL) + '">[join]</button>'
-            : '<span class="r">' + rel + '</span>';
-        html += '<div class="row' + (isNow ? ' now' : soon ? ' soon' : '') + '">' +
-            '<span class="t">' + (e.allDay ? 'all' : B.tf(s)) + '</span>' +
-            '<span class="d">' + (e.allDay ? 'day' : Math.round((en - s) / 60000) + 'm') + '</span>' +
-            '<span class="n">' + esc(e.title || 'untitled') + '</span>' + tail + '</div>';
-    });
-    B.setHTML($('rows'), html);
-    B.setText('calNote', left ? left + ' left today' : 'done for today');
-}
-
-B.render = (now) => { renderTime(now); renderCal(now); };
+    let mode = 'IDLE', k = 'FREE', val = 'ALL DAY', frac = 0, warn = false;
+    if (v.mode === 'live' && ag.cur) { mode = ag.closing ? 'IN SESSION -- WRAP UP' : 'IN SESSION'; k = 'LEFT'; val = B.countdown(ag.left); frac = ag.frac; warn = ag.closing; }
+    else if (v.mode === 'live') { mode = 'ON A CALL -- UNSCHEDULED'; k = 'UP'; val = B.countdown(ag.callSince ? t - ag.callSince : 0); }
+    else if (ag.late) { mode = 'LATE -- NOT JOINED'; k = 'LATE'; val = B.countdown(t - new Date(ag.late.start).getTime()); frac = 1; warn = true; }
+    else if (v.mode === 'soon') { mode = 'INCOMING'; k = 'T-'; val = B.countdown(ag.until); frac = ag.frac; warn = true; }
+    else if (v.mode === 'eod') { mode = 'SESSION CLOSED'; k = 'FREE'; val = 'DONE'; }
+    else if (ag.nxt && new Date(ag.nxt.start).toDateString() === now.toDateString()) { mode = ag.skipped.length ? 'IDLE -- CALL WAITING' : 'IDLE'; val = B.spanText(ag.until); frac = ag.frac; }
+    B.setText('kMode', mode);
+    B.setText('kCountK', k);
+    B.setText('kCount', val);
+    $('kCount').className = 'big' + (warn ? ' warn' : '');
+    B.setHTML($('kBar'), bar(frac));
+};
 B.start();
 </script>
 </body>
