@@ -2,23 +2,30 @@
 <html lang="en" data-board="next">
 <head>
 <meta charset="UTF-8">
-<meta name="board" content="Next|dial and agenda">
+<meta name="board" content="Next|dial, one thing at a time (v2)">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#07090C">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<title>GeekSpoons</title>
+<title>GeekSpoons Next</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
 <style>
-/* GeekSpoons board: Next (the home design).
-   A 12-hour dial whose rim carries the calendar, with the agenda beside it.
-   Markup, CSS and the drawing code live here; everything that talks to the
-   Mac is in board-core.js. Nothing here uses blur or animates layout; the
-   target is an old Fire HD 8 (1280x800 LCD). */
+/* GeekSpoons board: Next, on the v2 system.
+   The 12-hour dial whose rim carries the calendar, as before, now beside a
+   stage that changes with what you are doing: body[data-mode] is free, soon,
+   live or eod (see B.stage in board-core.js, which owns all of that logic
+   and fills the stage's ids). In a meeting the controls double in height and
+   the dial gives up the room.
+   The dial is this design's own: the hand is the time, the rim arcs are the
+   next eleven hours (hatched when you have not accepted), and the inner ring
+   is the meeting running down or the next one closing in.
+   Gone from the old Next: the agenda list, volume, output, SNAP and REC.
+   Variable and dial class names are unchanged, so skin-next-*.css still fits.
+   Sizes are in vw / vh: the Fire lays the page out at 961x601. */
 :root {
     --bg: #07090c;
     --panel: #0d1116;
@@ -35,49 +42,41 @@
     --mint: #6ff0b4;
     --display: 'Oxanium', 'Avenir Next Condensed', system-ui, sans-serif;
     --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    --small: max(11px, 1.15vw);
     --gap: 12px;
     --r: 10px;
+    --ctl: 15vh;
 }
+body { --acc: var(--mint); }
+body[data-mode="soon"] { --acc: var(--amber); }
+body[data-mode="live"] { --acc: var(--amber); --ctl: 30vh; }
+body[data-mode="eod"] { --ctl: 12vh; }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); }
-body {
-    color: var(--text);
-    font-family: var(--display);
-    user-select: none; -webkit-user-select: none;
-    touch-action: manipulation;
-}
+body { color: var(--text); font-family: var(--display); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 
-/* ON AIR: when the mic is live the whole frame says so, so it registers in
-   peripheral vision without reading anything. */
-.onair {
-    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none;
-    box-shadow: inset 0 0 0 3px var(--red), inset 0 0 70px rgba(255, 61, 74, 0.34);
-    opacity: 0; transition: opacity 0.12s;
-}
-body.live .onair { opacity: 1; animation: breathe 2.4s ease-in-out infinite; }
-@keyframes breathe { 50% { opacity: 0.55; } }
+/* ON AIR: when the mic is live the whole frame says so. */
+.onair { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 3px var(--red), inset 0 0 70px rgba(255, 61, 74, 0.34); opacity: 0; transition: opacity 0.12s; }
+body.live .onair { opacity: 1; }
 
-.deck {
-    height: 100%; padding: 10px 14px 14px;
-    display: grid; grid-template-rows: 34px minmax(0, 1fr) 27vh; gap: var(--gap);
-}
-.label { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
+.deck { height: 100%; padding: 10px 14px 14px; display: grid; grid-template-rows: 34px minmax(0, 1fr) 7.4vh var(--ctl); gap: var(--gap); }
+.label { font-family: var(--mono); font-size: var(--small); font-weight: 700; letter-spacing: 0.16em; color: var(--acc); text-transform: uppercase; white-space: nowrap; }
 
 /* ---- top bar ---- */
-.bar { display: flex; align-items: center; gap: 18px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; }
-.bar .mark { color: var(--amber); }
+.bar { display: flex; align-items: center; gap: 1.6vw; min-width: 0; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
+.bar .mark { align-self: stretch; display: flex; align-items: center; padding-right: 10px; color: var(--amber); cursor: pointer; }
+.bar .mark::after { content: '\25BE'; margin-left: 6px; opacity: 0.6; }
+.bar #wx { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .bar .spacer { flex: 1; }
-.bar .chip { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 15px; white-space: nowrap; }
-.bar .chip i { font-size: 15px; }
-.bar .chip:active { background: var(--panel-hi); }
+.bar .air { display: none; padding: 2px 10px; background: var(--red); color: #fff; letter-spacing: 0.3em; border-radius: 3px; }
+body.live .bar .air { display: block; }
 .link { display: flex; align-items: center; gap: 8px; }
 .link .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); }
-body.lost .link { color: var(--red); }
-body.lost .link .dot { background: var(--red); }
+body.lost .link { color: var(--amber); }
+body.lost .link .dot { background: none; border: 1px solid var(--amber); }
 
-/* ---- main ---- */
-.main { display: grid; grid-template-columns: auto minmax(0, 1.22fr) minmax(0, 1fr); gap: var(--gap); min-height: 0; }
+.main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.6vw; min-height: 0; min-width: 0; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); min-height: 0; min-width: 0; }
 
 /* ---- dial ---- */
@@ -89,121 +88,152 @@ body.lost .link .dot { background: var(--red); }
 .dial .track { fill: none; stroke: var(--line); stroke-width: 3; }
 .dial .ev { fill: none; stroke: var(--line-hi); stroke-width: 12; }
 .dial .ev.meeting { stroke: #5d6b7a; }
+.dial .ev.tent { stroke-dasharray: 3 3; }
 .dial .ev.next { stroke: var(--amber); opacity: 0.55; }
 .dial .ev.now { stroke: var(--amber); }
 .dial .hand { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
-.dial .prog { fill: none; stroke: var(--amber); stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
-.dial .prog.closing { stroke: var(--red); }
-.core { position: absolute; top: 50%; left: 50%; width: 62%; transform: translate(-50%, -50%); text-align: center; }
-.core .time { font-size: 13.5vh; font-weight: 600; line-height: 0.95; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.core .time .sec { font-family: var(--mono); font-size: 2.6vh; font-weight: 500; color: var(--dim); margin-left: 6px; letter-spacing: 0.05em; }
-.core .count { margin-top: 1.6vh; font-family: var(--mono); font-size: 3vh; font-weight: 700; color: var(--amber); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; white-space: nowrap; }
-.core .count .k { font-size: 1.5vh; letter-spacing: 0.18em; color: var(--dim); margin-right: 8px; vertical-align: middle; }
-.core .count.closing { color: var(--red); }
-.core .count.clear { color: var(--mint); }
-.core .what { margin-top: 0.8vh; font-size: 2.1vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dial .prog { fill: none; stroke: var(--acc); stroke-width: 5; stroke-linecap: round; }
+.core { position: absolute; top: 50%; left: 50%; width: 66%; transform: translate(-50%, -50%); text-align: center; }
+.core .time { font-size: 13vh; font-weight: 600; line-height: 0.95; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+body[data-mode="live"] .core .time { font-size: 9.6vh; }
+.core .time .sec { font-family: var(--mono); font-size: 0.2em; font-weight: 500; color: var(--dim); margin-left: 0.3em; letter-spacing: 0.05em; }
+.core .note { margin-top: 1.2vh; font-family: var(--mono); font-size: var(--small); font-weight: 700; letter-spacing: 0.18em; color: var(--acc); white-space: nowrap; }
 
-/* ---- agenda ---- */
-.agenda { display: flex; flex-direction: column; padding: 12px 14px; overflow: hidden; }
-.agenda-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
-.rows { flex: 1; min-height: 0; overflow: hidden; }
-.day { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: var(--faint); padding: 8px 0 2px; text-transform: uppercase; }
-.row { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 6.4vh; border-top: 1px solid var(--line); padding-left: 10px; border-left: 3px solid transparent; }
-.row:first-child, .day + .row { border-top-color: transparent; }
-.row .t { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
-.row .n { font-size: 2.15vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .n small { display: block; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: 0.1em; color: var(--faint); text-transform: uppercase; }
-.row .rel { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--dim); white-space: nowrap; }
-.row.now { border-left-color: var(--amber); background: var(--amber-dim); }
-.row.now .t, .row.now .rel { color: var(--amber); }
-.row.soon .rel { color: var(--amber); }
-.row.past { opacity: 0.35; }
-.join { height: 4.4vh; padding: 0 16px; border-radius: 6px; background: var(--amber); color: #120c00; font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: 0.14em; }
-.join:active { transform: scale(0.96); }
-.empty { padding: 30px 0; text-align: center; color: var(--faint); font-family: var(--mono); font-size: 12px; letter-spacing: 0.16em; }
+/* ---- the stage: one section per mode (filled by B.stage) ---- */
+.stage { position: relative; min-height: 0; min-width: 0; }
+.mode { display: none; height: 100%; min-height: 0; min-width: 0; }
+body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: grid; }
+.big { font-weight: 700; line-height: 0.9; letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--acc); }
+.card { padding: 1.4vh 1.3vw; overflow: hidden; }
+.title { font-weight: 700; line-height: 1.1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { font-family: var(--mono); font-size: 2.1vh; font-weight: 500; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who { font-size: 2.5vh; line-height: 1.25; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.who b { color: var(--text); font-weight: 600; }
+.tags { display: flex; gap: 0.6vw; flex-wrap: wrap; }
+.tags:empty, .slot:empty, .also:empty { display: none; }
+.tag { padding: 0.4vh 0.7vw 0.3vh; font-family: var(--mono); font-size: var(--small); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; border-radius: 4px; white-space: nowrap; }
+.tag.warn { background: var(--amber); color: #120c00; }
+.tag.soft { border: 1px solid var(--line-hi); color: var(--dim); }
+.go { flex: none; padding: 0 2vw; background: var(--amber); color: #120c00; font-family: var(--mono); font-weight: 700; letter-spacing: 0.14em; border-radius: 8px; }
+.go:active { transform: scale(0.97); }
+.slot { display: flex; }
+.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.6vh 0.8vw; border: 1px solid var(--amber); border-radius: 8px; font-size: 2.3vh; color: var(--dim); }
+.also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .txt b { margin-right: 0.6vw; font-family: var(--mono); font-size: var(--small); letter-spacing: 0.1em; color: var(--amber); text-transform: uppercase; }
+.also .txt i { font-style: normal; color: var(--text); }
+.stage .mode .also .go { height: 4.6vh; padding: 0 1vw; font-size: 1.9vh; background: none; border: 1px solid var(--amber); color: var(--amber); }
+.rows { display: grid; gap: 0.3vh; min-height: 0; overflow: hidden; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.8vw; align-items: baseline; font-size: 2.4vh; white-space: nowrap; }
+.row b { font-family: var(--mono); font-size: 2vh; font-weight: 700; color: var(--acc); }
+.row span { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.row em { font-style: normal; font-family: var(--mono); font-size: var(--small); color: var(--dim); }
 
-/* ---- side: signals + player ---- */
-.side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--gap); min-height: 0; min-width: 0; }
-.signals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.sig { position: relative; display: flex; align-items: center; gap: 8px; height: 9vh; padding: 0 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); text-align: left; overflow: hidden; }
+/* free */
+.m-free { grid-template-rows: auto minmax(0, 1fr); gap: 1.4vh; }
+.m-free .lead { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.4vw; row-gap: 0.6vh; align-items: end; min-width: 0; }
+.m-free .lead .label { grid-column: 1 / 3; }
+.m-free #freeFor { font-size: 15vh; }
+.m-free #freeFor small { font-size: 0.4em; margin-left: 0.12em; }
+.m-free #freeUntil { padding-bottom: 1.6vh; }
+.m-free .lead .also { grid-column: 1 / 3; }
+.m-free .next { display: flex; flex-direction: column; gap: 0.7vh; }
+.m-free .next .label { color: var(--dim); }
+.m-free .next .title { font-size: 4vh; }
+.m-free .next .then { margin-top: auto; padding-top: 0.8vh; border-top: 1px solid var(--line); }
+.m-free .next .go { height: 6.4vh; font-size: 2.4vh; }
+
+/* soon */
+.m-soon { grid-template-columns: minmax(0, 1fr) 21vw; gap: 1.4vw; }
+.m-soon .info { display: flex; flex-direction: column; justify-content: center; gap: 1vh; min-width: 0; }
+.m-soon #soonIn { font-size: 14vh; }
+.m-soon .title { font-size: 4.6vh; }
+.m-soon .go { flex: 1; font-size: 6.4vh; border-radius: var(--r); }
+.m-soon .nojoin { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 1vw; border: 2px dashed var(--line-hi); border-radius: var(--r); font-size: 2.4vh; color: var(--dim); }
+
+/* live */
+.m-live { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.4vw; }
+.m-live .now { display: flex; flex-direction: column; justify-content: center; gap: 0.7vh; min-width: 0; }
+.m-live #left { font-size: 13vh; }
+.m-live.closing #left { color: var(--text); }
+.m-live .bar2 { height: 1vh; background: var(--panel-hi); border-radius: 0.5vh; overflow: hidden; }
+.m-live .bar2 i { display: block; height: 100%; width: 0; background: var(--acc); }
+.m-live .title { font-size: 3.6vh; -webkit-line-clamp: 1; }
+.m-live .who { -webkit-line-clamp: 1; }
+.m-live .after { display: flex; flex-direction: column; justify-content: center; gap: 0.6vh; }
+.m-live .after .label { color: var(--dim); }
+.m-live .after.hard { border-color: var(--amber); }
+.m-live .after.hard .label { color: var(--amber); }
+.m-live .after .title { font-size: 3.2vh; }
+.m-live .go { height: 5.8vh; font-size: 2.3vh; }
+
+/* end of day */
+.m-eod { grid-template-rows: auto minmax(0, 1fr); gap: 1.4vh; }
+.m-eod .lead { display: flex; align-items: baseline; gap: 1.4vw; min-width: 0; }
+.m-eod .lead .big { font-size: 7.4vh; }
+.m-eod .tom { display: flex; flex-direction: column; gap: 1vh; }
+.m-eod .tom .label { color: var(--dim); }
+.stats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 0.8vw; }
+.stat b { display: block; font-size: 4.6vh; font-weight: 700; line-height: 1; white-space: nowrap; }
+.stat span { font-family: var(--mono); font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+
+/* the incoming-call banner is redundant here: "soon" is the same job */
+.call { display: none !important; }
+
+/* ---- strip: music and unread ---- */
+.strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.6vw; min-height: 0; min-width: 0; }
+.music { display: flex; align-items: center; gap: 0.6vw; padding: 0 0.6vw 0 1.2vw; }
+.music .tt { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.8vw; white-space: nowrap; cursor: pointer; }
+.music .tt i { flex: none; align-self: center; font-size: 2.6vh; color: var(--amber); }
+.music .tt b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.6vh; font-weight: 600; }
+.music .tt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.1vh; color: var(--dim); }
+.music button { flex: none; width: 5vw; height: 5.6vh; display: flex; align-items: center; justify-content: center; font-size: 2.8vh; color: var(--dim); border-radius: 50%; }
+.music button:active { color: var(--amber); background: var(--panel-hi); }
+.music .play { color: var(--text); }
+.sigs { display: flex; gap: 0.6vw; }
+.sig { display: flex; align-items: center; gap: 0.6vw; padding: 0 1vw; font-size: 2.4vh; color: var(--faint); white-space: nowrap; }
+.sig i { font-size: 2.8vh; }
+.sig .c { min-width: 1em; text-align: center; font-size: 3vh; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sig .c:empty::before { content: '\00B7'; }
 .sig:active { background: var(--panel-hi); }
-.sig i { font-size: 3vh; color: var(--faint); }
-.sig .who { flex: 1; min-width: 0; }
-.sig .who b { display: block; font-size: 2vh; font-weight: 600; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sig .who span { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
-.sig .c { font-size: 3.6vh; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--faint); }
-.sig.attention { border-color: rgba(255, 176, 0, 0.5); }
-.sig.attention i, .sig.attention .c { color: var(--amber); }
-.sig.attention .who b { color: var(--text); }
-.sig.urgent { border-color: var(--red); background: var(--red-dim); }
-.sig.urgent i, .sig.urgent .c { color: var(--red); }
-.sig.urgent .who b { color: var(--text); }
-.sig.loading .c { font-size: 2vh; }
+.sig.attention { border-color: rgba(255, 176, 0, 0.5); color: var(--amber); }
+.sig.urgent { border-color: var(--red); background: var(--red-dim); color: var(--red); }
 
-.player { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 12px 14px; overflow: hidden; }
-.player .art { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background-size: cover; background-position: center; opacity: 0.2; }
-.player > * { position: relative; }
-.player .meta { display: flex; gap: 12px; align-items: center; min-width: 0; }
-.player .cover { flex: none; width: 9vh; height: 9vh; border-radius: 6px; background: var(--panel-hi) center / cover; border: 1px solid var(--line-hi); }
-.player .tt { min-width: 0; }
-.player .tt b { display: block; font-size: 2.6vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.player .tt span { display: block; font-size: 1.9vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.scrub { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
-.scrub .trk { flex: 1; height: 3px; background: var(--line-hi); border-radius: 2px; overflow: hidden; }
-.scrub .fill { height: 100%; width: 0; background: var(--text); transition: width 1s linear; }
-.transport { display: flex; justify-content: space-between; align-items: center; }
-.transport button { width: 6.6vh; height: 6.6vh; border-radius: 50%; font-size: 2.8vh; color: var(--dim); display: flex; align-items: center; justify-content: center; }
-.transport button:active { background: var(--panel-hi); color: var(--text); }
-.transport button.on { color: var(--amber); }
-.transport .play { background: var(--text); color: var(--bg); font-size: 3.2vh; }
-.transport .play:active { background: var(--amber); color: var(--bg); }
-
-/* ---- control deck ---- */
-.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 250px; gap: var(--gap); min-height: 0; }
-.key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2vh; border-radius: 14px; border: 2px solid var(--line-hi); background: var(--panel); transition: transform 0.06s; overflow: hidden; }
+/* ---- the three controls: always here, large only in a meeting ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--gap); min-height: 0; }
+.key { display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; border-radius: 14px; border: 2px solid var(--line-hi); background: var(--panel); transition: transform 0.06s; }
 .key:active { transform: scale(0.985); }
-.key i { font-size: 8vh; color: var(--dim); }
-.key .name { font-size: 3.2vh; font-weight: 700; letter-spacing: 0.1em; }
-.key .hint { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.18em; color: var(--faint); text-transform: uppercase; }
+.key i { font-size: 5.4vh; color: var(--dim); }
+.key .txt { display: flex; flex-direction: column; gap: 0.4vh; min-width: 0; text-align: left; }
+.key .name { font-size: 3.2vh; font-weight: 700; letter-spacing: 0.1em; line-height: 1; white-space: nowrap; }
+.key .hint { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.18em; color: var(--faint); text-transform: uppercase; white-space: nowrap; }
+body[data-mode="live"] .key { flex-direction: column; gap: 1.2vh; }
+body[data-mode="live"] .key i { font-size: 9vh; }
+body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
+body[data-mode="live"] .key .name { font-size: 4.2vh; }
 .key.hot { background: var(--red); border-color: var(--red); color: #fff; }
 .key.hot i, .key.hot .hint { color: rgba(255, 255, 255, 0.85); }
 #mic.safe { border-color: rgba(111, 240, 180, 0.35); }
 #mic.safe i, #mic.safe .hint { color: var(--mint); }
 #talk { border-style: dashed; }
 #talk.hot { border-style: solid; transform: scale(0.985); }
+/* camera on: amber, because red belongs to the mic */
+#cam.hot { background: var(--amber); border-color: var(--amber); color: #120c00; }
+#cam.hot i, #cam.hot .hint { color: #120c00; }
 
-.aux { display: grid; grid-template-rows: 1.25fr 1fr 1fr; gap: 8px; min-height: 0; }
-.aux button { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--dim); text-transform: uppercase; min-width: 0; }
-.aux button:active { background: var(--panel-hi); color: var(--text); }
-.aux button i { font-size: 2.6vh; }
-.vol { display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 8px; }
-.vol .lvl { flex-direction: column; gap: 6px !important; }
-.segs { display: flex; gap: 3px; }
-.segs s { width: 6px; height: 14px; border-radius: 1px; background: var(--line-hi); }
-.segs s.on { background: var(--text); }
-.vol .lvl.off .segs s.on { background: var(--red); }
-.vol .lvl.off { color: var(--red); border-color: var(--red); }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.aux .out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* ---- playlist sheet ---- */
+/* ---- sheets: playlists and the design switcher (board-core.js) ---- */
 .sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(4, 6, 8, 0.86); display: none; align-items: center; justify-content: center; }
 .sheet.open { display: flex; }
-.sheet .box { max-height: 88vh; overflow-y: auto; }
+.sheet .box { width: 46vw; max-width: 90vw; max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line-hi); border-radius: 14px; padding: 16px; }
+.sheet .box .label { margin-bottom: 10px; color: var(--dim); }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 8vh; padding: 0 14px; border-top: 1px solid var(--line); font-size: 2.8vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet .pl.sub { padding-left: 44px; }
-.sheet .box { width: 520px; max-width: 90vw; background: var(--panel); border: 1px solid var(--line-hi); border-radius: 14px; padding: 16px; }
-.sheet .box .label { margin-bottom: 10px; }
-.sheet .pl { display: block; width: 100%; text-align: left; height: 8vh; padding: 0 14px; border-top: 1px solid var(--line); font-size: 2.6vh; font-weight: 600; }
 .sheet .pl:active, .sheet .pl.cur { background: var(--amber-dim); color: var(--amber); }
-/* the wordmark opens the design switcher (board-core.js) */
-.bar .mark { align-self: stretch; display: flex; align-items: center; padding-right: 10px; cursor: pointer; }
-.bar .mark::after { content: '\25BE'; margin-left: 6px; opacity: 0.6; }
 .sheet .pl small { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; margin-left: 10px; }
-
 </style>
 </head>
-<body class="muted">
+<body data-mode="free">
 <div class="onair"></div>
+<div class="call" id="call"><span id="callWhen"></span><b id="callTitle"></b><button id="callJoin"></button></div>
 
 <div class="deck">
     <header class="bar">
@@ -211,6 +241,7 @@ body.lost .link .dot { background: var(--red); }
         <span id="date"></span>
         <span id="wx"></span>
         <span class="spacer"></span>
+        <span class="air">ON AIR</span>
         <span id="batt"></span>
         <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
     </header>
@@ -220,72 +251,115 @@ body.lost .link .dot { background: var(--red); }
             <svg viewBox="0 0 400 400" aria-hidden="true">
                 <g id="ticks"></g>
                 <circle class="track" cx="200" cy="200" r="150"/>
-                <circle class="prog" id="prog" cx="200" cy="200" r="150" transform="rotate(-90 200 200)" stroke-dasharray="942.48" stroke-dashoffset="942.48"/>
+                <circle class="prog" id="ring" cx="200" cy="200" r="150" transform="rotate(-90 200 200)" stroke-dasharray="942.48" stroke-dashoffset="942.48"/>
                 <g id="arcs"></g>
                 <line class="hand" id="hand" x1="200" y1="6" x2="200" y2="40"/>
             </svg>
             <div class="core">
                 <div class="time"><span id="hm">--:--</span><span class="sec" id="sec"></span></div>
-                <div class="count" id="count"></div>
-                <div class="what" id="what"></div>
+                <div class="note" id="dialNote"></div>
             </div>
         </section>
 
-        <section class="panel agenda">
-            <div class="agenda-head"><span class="label">Agenda</span><span class="label" id="agendaNote"></span></div>
-            <div class="rows" id="rows"></div>
-        </section>
+        <div class="stage">
+            <section class="mode m-free">
+                <div class="lead">
+                    <span class="label" id="freeLabel">Free for</span>
+                    <div class="big" id="freeFor"></div>
+                    <div class="meta" id="freeUntil"></div>
+                    <div class="also" id="fNow"></div>
+                </div>
+                <div class="panel card next">
+                    <span class="label">Next</span>
+                    <div class="title" id="nTitle"></div>
+                    <div class="meta" id="nWhen"></div>
+                    <div class="who" id="nWho"></div>
+                    <div class="tags" id="nTags"></div>
+                    <div class="also" id="nAlso"></div>
+                    <div class="then"><div class="rows" id="nRows"></div></div>
+                    <div class="slot" id="nJoin"></div>
+                </div>
+            </section>
 
-        <section class="side">
-            <div class="signals">
-                <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><i class="ph-bold ph-envelope-simple"></i><span class="who"><b>Outlook</b><span class="sub"></span></span><span class="c"></span></button>
-                <button class="sig" data-sig="teams" data-act="app_teams"><i class="ph-bold ph-users-three"></i><span class="who"><b>Teams</b><span class="sub"></span></span><span class="c"></span></button>
-                <button class="sig" data-sig="slack" data-act="app_slack"><i class="ph-bold ph-slack-logo"></i><span class="who"><b>Slack</b><span class="sub"></span></span><span class="c"></span></button>
-                <button class="sig" data-sig="messages" data-act="app_messages"><i class="ph-bold ph-chat-circle"></i><span class="who"><b>Messages</b><span class="sub"></span></span><span class="c"></span></button>
-            </div>
-            <div class="panel player">
-                <div class="art" id="art"></div>
-                <div class="meta" id="plOpen">
-                    <div class="cover" id="cover"></div>
-                    <div class="tt"><b id="track">—</b><span id="artist"></span></div>
+            <section class="mode m-soon">
+                <div class="info">
+                    <span class="label" id="soonLabel">Starts in</span>
+                    <div class="big" id="soonIn"></div>
+                    <div class="title" id="sTitle"></div>
+                    <div class="who" id="sWho"></div>
+                    <div class="tags" id="sTags"></div>
+                    <div class="also" id="sAlso"></div>
                 </div>
-                <div class="scrub"><span id="pos">0:00</span><div class="trk"><div class="fill" id="fill"></div></div><span id="dur">0:00</span></div>
-                <div class="transport">
-                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
-                    <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
-                    <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
-                    <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
-                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
+                <div class="slot" id="sJoin"></div>
+            </section>
+
+            <section class="mode m-live" id="mLive">
+                <div class="now">
+                    <span class="label" id="liveLabel">Time left</span>
+                    <div class="big" id="left"></div>
+                    <div class="bar2"><i id="prog"></i></div>
+                    <div class="title" id="lTitle"></div>
+                    <div class="who" id="lWho"></div>
+                    <div class="also" id="lAlso"></div>
+                    <div class="slot" id="lJoin"></div>
                 </div>
-            </div>
-        </section>
+                <div class="panel card after" id="after">
+                    <span class="label" id="aLabel">Then</span>
+                    <div class="title" id="aTitle"></div>
+                    <div class="meta" id="aWhen"></div>
+                    <div class="who" id="aWho"></div>
+                    <div class="tags" id="aTags"></div>
+                    <div class="slot" id="aJoin"></div>
+                </div>
+            </section>
+
+            <section class="mode m-eod">
+                <div class="lead">
+                    <div class="big">Done.</div>
+                    <div class="meta" id="eodToday"></div>
+                </div>
+                <div class="panel card tom">
+                    <span class="label" id="tomLabel">Tomorrow</span>
+                    <div class="stats">
+                        <div class="stat"><b id="tFirst">&ndash;</b><span>first</span></div>
+                        <div class="stat"><b id="tCount">&ndash;</b><span>meetings</span></div>
+                        <div class="stat"><b id="tHours">&ndash;</b><span>booked</span></div>
+                        <div class="stat"><b id="tGap">&ndash;</b><span>longest gap</span></div>
+                    </div>
+                    <div class="rows" id="tRows"></div>
+                </div>
+            </section>
+        </div>
     </main>
 
-    <footer class="controls">
-        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
-        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
-        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
-        <div class="aux">
-            <div class="vol">
-                <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
-                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
-                <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
-            </div>
-            <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
-            <div class="pair">
-                <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
-                <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
-            </div>
+    <div class="strip">
+        <div class="panel music">
+            <div class="tt" id="plOpen"><i class="ph-bold ph-music-notes"></i><b id="track">—</b><span id="artist"></span></div>
+            <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+            <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+            <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
         </div>
+        <div class="sigs">
+            <button class="panel sig" data-sig="outlookweb" data-act="app_outlookweb"><i class="ph-bold ph-envelope-simple"></i><span class="c"></span></button>
+            <button class="panel sig" data-sig="teams" data-act="app_teams"><i class="ph-bold ph-users-three"></i><span class="c"></span></button>
+            <button class="panel sig" data-sig="slack" data-act="app_slack"><i class="ph-bold ph-slack-logo"></i><span class="c"></span></button>
+            <button class="panel sig" data-sig="messages" data-act="app_messages"><i class="ph-bold ph-chat-circle"></i><span class="c"></span></button>
+        </div>
+    </div>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
     </footer>
 </div>
 
 <script src="/board-core.js"></script>
 <script>
 'use strict';
-const B = Board, $ = B.$, esc = B.esc, pad = B.pad;
+// The stage is filled by B.stage (board-core.js). This file draws the dial.
+const B = Board, $ = B.$, pad = B.pad;
 
-// ---------------------------------------------------------------- dial
 // A 12-hour face. The rim carries the calendar: every event in the next
 // eleven hours is an arc at the position a clock hand would sweep through it.
 const C = 200;
@@ -307,79 +381,37 @@ function arcPath(r, a0, a1) {
     $('ticks').innerHTML = s;
 })();
 
-
-function renderDial(now) {
-    const t = now.getTime();
+const NOTE = { free: 'CLEAR', soon: 'UP NEXT', live: 'ON CALL', eod: 'DONE' };
+function renderDial(now, v) {
+    const t = now.getTime(), ag = v.ag;
     B.setText('hm', B.hm(now));
     B.setText('sec', pad(now.getSeconds()));
+    B.setText('dialNote', NOTE[v.mode] || '');
 
-    const a = angleOf(now), p0 = polar(150, a), p1 = polar(194, a);
-    const hand = $('hand');
+    const a = angleOf(now), p0 = polar(150, a), p1 = polar(194, a), hand = $('hand');
     hand.setAttribute('x1', p0[0].toFixed(1)); hand.setAttribute('y1', p0[1].toFixed(1));
     hand.setAttribute('x2', p1[0].toFixed(1)); hand.setAttribute('y2', p1[1].toFixed(1));
 
-    const ag = B.agenda(now), cur = ag.cur, nxt = ag.nxt;
-
-    // rim arcs: one hour back, eleven ahead, so nothing overlaps itself
-    const lo = t - 3600e3, hi = t + 11 * 3600e3;
+    // Rim arcs: one hour back, eleven ahead, so nothing overlaps itself. A
+    // meeting you have not accepted is hatched. Clashing meetings share the
+    // rim: the second of a pair is drawn on a ring just inside the first.
+    const lo = t - 3600e3, hi = t + 11 * 3600e3, focus = ag.cur || ag.late;
+    const S = e => new Date(e.start).getTime(), E = e => new Date(e.end).getTime();
     let arcs = '';
-    ag.evs.forEach(e => {
-        const s = Math.max(new Date(e.start).getTime(), lo), en = Math.min(new Date(e.end).getTime(), hi);
+    ag.evs.forEach((e, i) => {
+        const s = Math.max(S(e), lo), en = Math.min(E(e), hi);
         if (en <= s || en <= t - 60e3) return;
-        const cls = e === cur ? ' now' : e === nxt ? ' next' : e.meeting ? ' meeting' : '';
+        const inner = ag.evs.slice(0, i).some(o => S(o) < E(e) && E(o) > S(e));
+        const cls = (e === focus ? ' now' : e === ag.nxt ? ' next' : e.meeting ? ' meeting' : '') + (e.tentative ? ' tent' : '');
         // 1.2 degrees shaved off each end so back-to-back meetings read as two
-        arcs += '<path class="ev' + cls + '" d="' + arcPath(183, angleOf(new Date(s)) + 1.2, angleOf(new Date(en)) - 1.2) + '"/>';
+        arcs += '<path class="ev' + cls + '" d="' + arcPath(inner ? 170 : 183, angleOf(new Date(s)) + 1.2, angleOf(new Date(en)) - 1.2) + '"/>';
     });
     B.setHTML($('arcs'), arcs);
-
-    const count = $('count'), prog = $('prog');
-    if (cur) {
-        B.setHTML(count, '<span class="k">ENDS IN</span>' + B.countdown(ag.left));
-        B.setText('what', cur.title || 'Untitled');
-    } else if (nxt) {
-        B.setHTML(count, '<span class="k">NEXT IN</span>' + B.countdown(ag.until));
-        B.setText('what', nxt.title || 'Untitled');
-    } else {
-        B.setHTML(count, 'CLEAR');
-        B.setText('what', 'Nothing on the calendar');
-    }
-    count.className = 'count' + (ag.closing ? ' closing' : (!cur && !nxt) ? ' clear' : '');
-    prog.setAttribute('class', 'prog' + (ag.closing ? ' closing' : ''));
-    prog.setAttribute('stroke-dashoffset', (942.48 * (1 - ag.frac)).toFixed(1));
+    // Inner ring: the meeting running down, or the next one closing in.
+    $('ring').setAttribute('stroke-dashoffset', (942.48 * (1 - (ag.cur || v.mode !== 'live' ? ag.frac : 0))).toFixed(1));
 }
 
-// ---------------------------------------------------------------- agenda
-function renderAgenda(now) {
-    const today = now.toDateString();
-    const list = B.state.schedule.filter(e => new Date(e.end) > now).slice(0, 7);
-    if (!list.length) { B.setHTML($('rows'), '<div class="empty">NO UPCOMING EVENTS</div>'); B.setText('agendaNote', ''); return; }
-    let html = '', day = today, left = 0;
-    list.forEach(e => {
-        const s = new Date(e.start), en = new Date(e.end);
-        if (s.toDateString() === today && !e.allDay) left++;
-        if (s.toDateString() !== day && s > now) {
-            day = s.toDateString();
-            html += '<div class="day">' + esc(s.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })) + '</div>';
-        }
-        const isNow = s <= now && now < en, mins = Math.round((s - now) / 60000);
-        const soon = !isNow && mins <= 15;
-        let rel = '';
-        if (isNow) rel = 'NOW';
-        else if (mins < 60) rel = mins + 'M';
-        else if (mins < 600) rel = Math.floor(mins / 60) + 'H ' + pad(mins % 60);
-        const tail = (!e.allDay && B.joinable(e, now))
-            ? '<button class="join" data-join="' + esc(e.joinURL) + '">JOIN</button>'
-            : '<span class="rel">' + rel + '</span>';
-        const sub = e.allDay ? 'all day' : (Math.round((en - s) / 60000) + ' min' + (e.meeting ? ' · ' + (e.meetingType || 'meeting') : ''));
-        html += '<div class="row' + (isNow ? ' now' : soon ? ' soon' : '') + '">' +
-            '<span class="t">' + (e.allDay ? 'ALL DAY' : B.tf(s)) + '</span>' +
-            '<span class="n">' + esc(e.title || 'Untitled') + '<small>' + esc(sub) + '</small></span>' + tail + '</div>';
-    });
-    B.setHTML($('rows'), html);
-    B.setText('agendaNote', left ? left + ' left today' : 'done for today');
-}
-
-B.render = (now) => { renderDial(now); renderAgenda(now); };
+B.render = (now) => renderDial(now, B.stage(now));
 B.start();
 </script>
 </body>

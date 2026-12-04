@@ -457,6 +457,209 @@ window.Board = (function () {
     B.poll = poll;
 
     // Call once, after the design has set Board.render.
+    // ------------------------------------------------------------ v2 stage
+    // The reactive layout shared by the v2 designs. B.stage(now) works out
+    // which situation you are in, sets body[data-mode], and fills whichever
+    // of the ids below the design has. A design supplies the markup and the
+    // look; it never repeats this logic. Returns { mode, ag, today }.
+    //
+    //   mode  free  between meetings        soon  five minutes out, or an
+    //         live  on a call                     accepted meeting you are late for
+    //         eod   nothing left today
+    //   The calendar says what is scheduled; ag.inCall says whether you
+    //   joined. Not on a call, an accepted meeting under ten minutes old is
+    //   ag.late (a late JOIN); a tentative or older one goes to ag.skipped
+    //   and the board carries on as if free. On a call with nothing
+    //   scheduled is "live", counting up. If the Mac does not report inCall,
+    //   the calendar alone decides.
+    //
+    //   free  #freeLabel #freeFor #freeUntil #fNow #nTitle #nWhen #nWho #nTags
+    //         #nAlso #nThenLabel #nRows #nJoin #dayTrack #dayHours
+    //   soon  #soonLabel #soonIn #sTitle #sWho #sTags #sAlso #sJoin
+    //   live  #mLive(.closing) #liveLabel #left #prog #lTitle #lWho #lAlso
+    //         #lJoin #after(.hard) #aLabel #aTitle #aWhen #aWho #aTags #aJoin
+    //   eod   #eodToday #tomLabel #tFirst #tCount #tHours #tGap #tRows
+    //   Generated markup to style: .go (JOIN buttons), .tag.warn / .tag.soft,
+    //   .row (b, span, em), .also (.txt with b and i, and a .go), .nojoin,
+    //   and in #dayTrack: .ev (.tent .nxt .l0 .l1), .past, .now.
+    const MIN = 60e3, SOON = 5 * MIN, LATE_WINDOW = 10 * MIN, BACK_TO_BACK = 5 * MIN, EOD_HOUR = 15;
+    const sameDay = (a, b) => a.toDateString() === b.toDateString();
+    const T = (e) => new Date(e.start).getTime(), E = (e) => new Date(e.end).getTime();
+    const H = (id, html) => setHTML($(id), html);
+    const flag = (id, c, on) => { const el = $(id); if (el && el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); };
+    const dayTime = (e, now) => { const d = new Date(e.start); return (sameDay(d, now) ? '' : d.toLocaleDateString([], { weekday: 'short' }) + ' ') + B.tf(d); };
+    const when = (e, now) => dayTime(e, now) + ' – ' + B.tf(new Date(e.end));
+    // A length of time ("47 min", "2h 10m"), as opposed to B.countdown's clock.
+    B.span = (ms) => { const m = Math.max(0, Math.round(ms / MIN)); return m < 60 ? [m, 'min'] : [Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + pad(m % 60) : ''), m % 60 ? 'm' : '']; };
+    B.spanText = (ms) => { const s = B.span(ms); return s.join(s[1] === 'min' ? ' ' : ''); };
+    const first = (n) => String(n).split(/[ ,]/)[0];
+    // Who is in it (HTML). Only the calendar helper supplies people.
+    B.who = (e) => {
+        const p = e && e.people;
+        if (!p || !p.names) return e && e.organizer ? 'From <b>' + esc(e.organizer) + '</b>' : '';
+        if (p.count <= 1) return 'Just you';
+        if (p.count === 2 && p.names.length === 1) return '1:1 with <b>' + esc(p.names[0]) + '</b>';
+        const shown = p.names.slice(0, 4).map(first), more = p.count - 1 - shown.length;
+        const org = e.organizer && !e.mine ? '<b>' + esc(e.organizer) + '</b> · ' : e.mine ? '<b>Yours</b> · ' : '';
+        return org + p.count + ' people: ' + esc(shown.join(', ')) + (more > 0 ? ' +' + more : '');
+    };
+    const tags = (e) => {
+        if (!e) return '';
+        let h = '';
+        if (e.tentative) h += '<span class="tag warn">Not accepted</span>';
+        if (e.people && e.people.count > 2 && e.people.accepted + e.people.tentative <= 1) h += '<span class="tag soft">No one has accepted</span>';
+        if (e.meeting === false) h += '<span class="tag soft">No link</span>';
+        return h;
+    };
+    const joinBtn = (e, now, text) => B.joinable(e, now) ? '<button class="go" data-join="' + esc(e.joinURL) + '">' + (text || 'JOIN') + '</button>' : '';
+    // Another meeting at the same time, and a way into it. Rebuilt only when
+    // the clash itself changes, so its JOIN survives the tick.
+    const also = (id, list, now, label) => {
+        const o = list && list[0];
+        if (!o) { H(id, ''); return; }
+        const more = list.length > 1 ? ' +' + (list.length - 1) + ' more' : '';
+        H(id, '<span class="txt"><b>' + (label || 'Double booked') + '</b><i>' + esc(o.title || 'Untitled') + '</i> · ' + esc(B.tf(new Date(o.start))) + (o.tentative ? ' · not accepted' : ' · accepted') + more + '</span>' +
+            (B.joinable(o, now) ? '<button class="go" data-join="' + esc(o.joinURL) + '">JOIN THAT</button>' : ''));
+    };
+    const rowsHTML = (evs, now) => evs.map(e => '<div class="row"><b>' + esc(dayTime(e, now)) + '</b><span>' + esc(e.title || 'Untitled') + '</span><em>' + (e.tentative ? 'not accepted' : e.people && e.people.count > 1 ? e.people.count + ' people' : '') + '</em></div>').join('');
+
+    function stageFree(now, ag, today) {
+        const nxt = ag.nxt, t = now.getTime();
+        if (nxt && sameDay(new Date(nxt.start), now)) {
+            const s = B.span(ag.until);
+            setText('freeLabel', 'Free for');
+            H('freeFor', s[0] + '<small>' + s[1] + '</small>');
+            setText('freeUntil', 'until ' + B.tf(new Date(nxt.start)));
+        } else {
+            setText('freeLabel', 'Free');
+            H('freeFor', 'all day');
+            setText('freeUntil', today.length ? 'Nothing else today' : 'Nothing on the calendar today');
+        }
+        also('fNow', ag.skipped, now, 'On now, not joined');
+        setText('nTitle', nxt ? (nxt.title || 'Untitled') : 'Nothing coming up');
+        setText('nWhen', nxt ? when(nxt, now) + ' · ' + B.spanText(E(nxt) - T(nxt)) : '');
+        H('nWho', B.who(nxt));
+        H('nTags', tags(nxt));
+        also('nAlso', ag.nxtAlso, now);
+        H('nJoin', nxt ? joinBtn(nxt, now, 'JOIN EARLY') : '');
+        const rest = ag.evs.filter(e => e !== nxt && T(e) > t).slice(0, 3);
+        if ($('nThenLabel')) $('nThenLabel').style.display = rest.length ? '' : 'none';
+        H('nRows', rowsHTML(rest, now));
+
+        // The day as a strip: 8a to 6p, wider if a meeting falls outside.
+        const track = $('dayTrack');
+        if (!track) return;
+        const midnight = new Date(now).setHours(0, 0, 0, 0);
+        let h0 = 8, h1 = 18;
+        today.forEach(e => { h0 = Math.min(h0, new Date(e.start).getHours()); h1 = Math.max(h1, Math.ceil((E(e) - midnight) / 3600e3)); });
+        h0 = Math.min(h0, now.getHours()); h1 = Math.min(24, Math.max(h1, now.getHours() + 1));
+        const d0 = midnight + h0 * 3600e3, len = (h1 - h0) * 3600e3, pct = (ms) => (Math.max(0, Math.min(1, (ms - d0) / len)) * 100).toFixed(2);
+        const key = today.map(e => e.start + e.end).join() + h0 + h1 + (nxt ? nxt.start : '') + Math.floor(t / MIN);
+        if (track._k === key) return;
+        track._k = key;
+        const hit = (a, b) => a !== b && T(a) < E(b) && E(a) > T(b), lane = new Map();
+        today.forEach((e, i) => { if (today.some(o => hit(e, o))) lane.set(e, today.slice(0, i).some(o => hit(e, o) && lane.get(o) === 0) ? 1 : 0); });
+        track.innerHTML = today.map(e => '<div class="ev' + (lane.has(e) ? ' l' + lane.get(e) : '') + (e.tentative ? ' tent' : '') + (e === nxt ? ' nxt' : '') + '" style="left:' + pct(T(e)) + '%;width:' + (pct(E(e)) - pct(T(e))).toFixed(2) + '%"></div>').join('') +
+            '<div class="past" style="width:' + pct(t) + '%"></div><div class="now" style="left:' + pct(t) + '%"></div>';
+        let hrs = '';
+        for (let h = h0; h <= h1; h += (h1 - h0 > 12 ? 2 : 1)) hrs += '<span style="left:' + ((h - h0) / (h1 - h0) * 100).toFixed(2) + '%">' + ((h % 12) || 12) + (h < 12 || h === 24 ? 'a' : 'p') + '</span>';
+        if ($('dayHours')) $('dayHours').innerHTML = hrs;
+    }
+
+    function stageSoon(now, ag) {
+        const e = ag.late || ag.nxt;
+        setText('soonLabel', ag.late ? 'Started, not joined' : 'Starts in');
+        setText('soonIn', ag.late ? B.countdown(now.getTime() - T(e)) : B.countdown(ag.until));
+        setText('sTitle', e.title || 'Untitled');
+        H('sWho', B.who(e));
+        H('sTags', tags(e));
+        also('sAlso', ag.late ? ag.curAlso : ag.nxtAlso, now);
+        H('sJoin', joinBtn(e, now) || '<div class="nojoin">No meeting link on this one</div>');
+    }
+
+    function stageLive(now, ag) {
+        const cur = ag.cur, nxt = ag.nxt, bar = $('prog');
+        flag('mLive', 'closing', !!cur && ag.closing);
+        if (!cur) {
+            // On a call with nothing scheduled: count up instead of down.
+            setText('liveLabel', 'On a call');
+            setText('left', B.countdown(ag.callSince ? now.getTime() - ag.callSince : 0));
+            if (bar) bar.style.width = '0%';
+            setText('lTitle', 'Nothing scheduled');
+            H('lWho', '');
+            also('lAlso', ag.skipped, now, 'On the calendar now');
+            H('lJoin', '');
+            flag('after', 'hard', false);
+            setText('aLabel', nxt ? 'Next in ' + B.spanText(ag.until) : 'Then free');
+            setText('aTitle', nxt ? (nxt.title || 'Untitled') : 'Nothing coming up');
+            setText('aWhen', nxt ? when(nxt, now) : '');
+            H('aWho', B.who(nxt));
+            H('aTags', tags(nxt));
+            H('aJoin', nxt && ag.until <= SOON ? joinBtn(nxt, now, 'JOIN NEXT') : '');
+            return;
+        }
+        setText('liveLabel', ag.closing ? 'Wrap up' : 'Time left');
+        setText('left', B.countdown(ag.left));
+        if (bar) bar.style.width = ((1 - ag.frac) * 100).toFixed(1) + '%';
+        setText('lTitle', cur.title || 'Untitled');
+        H('lWho', B.who(cur));
+        also('lAlso', ag.curAlso, now);
+        H('lJoin', now.getTime() - T(cur) < LATE_WINDOW ? joinBtn(cur, now, 'JOIN NOW') : '');
+        // What comes after: a hard stop if the next one starts within five
+        // minutes of this one ending, otherwise how long the gap is.
+        const gap = nxt ? T(nxt) - E(cur) : Infinity, hard = gap <= BACK_TO_BACK;
+        flag('after', 'hard', hard);
+        setText('aLabel', hard ? 'Hard stop · back to back' : nxt && sameDay(new Date(nxt.start), now) ? 'Then ' + B.spanText(gap) + ' free' : 'Then free');
+        setText('aTitle', nxt ? (nxt.title || 'Untitled') : 'Nothing after this');
+        setText('aWhen', nxt ? when(nxt, now) : '');
+        H('aWho', B.who(nxt));
+        H('aTags', tags(nxt));
+        H('aJoin', hard ? joinBtn(nxt, now, 'JOIN NEXT') : '');
+    }
+
+    function stageEod(now, ag, today) {
+        const done = today.filter(e => E(e) <= now.getTime());
+        setText('eodToday', done.length ? done.length + ' meeting' + (done.length > 1 ? 's' : '') + ', ' + B.spanText(done.reduce((a, e) => a + (E(e) - T(e)), 0)) + ' in them' : 'No meetings today');
+        // The next day that has anything on it.
+        const later = ag.evs.filter(e => T(e) > now.getTime() && !sameDay(new Date(e.start), now));
+        const day = later.length ? new Date(later[0].start) : null;
+        const evs = day ? later.filter(e => sameDay(new Date(e.start), day)) : [];
+        setText('tomLabel', !day ? 'Coming up' : sameDay(day, new Date(now.getTime() + 86400e3)) ? 'Tomorrow' : day.toLocaleDateString([], { weekday: 'long' }));
+        setText('tFirst', evs.length ? B.tf(new Date(evs[0].start)) : '–');
+        setText('tCount', evs.length ? String(evs.length) : '–');
+        setText('tHours', evs.length ? B.spanText(evs.reduce((a, e) => a + (E(e) - T(e)), 0)) : '–');
+        // Longest clear run between 9 and 5.
+        let gap = 0;
+        if (day) {
+            let p = new Date(day).setHours(9, 0, 0, 0);
+            const end = new Date(day).setHours(17, 0, 0, 0);
+            evs.forEach(e => { gap = Math.max(gap, Math.min(T(e), end) - p); p = Math.max(p, E(e)); });
+            gap = Math.max(gap, end - p);
+        }
+        setText('tGap', day ? B.spanText(gap) : '–');
+        H('tRows', rowsHTML(evs.slice(0, 5), new Date(8640000000000000)));
+    }
+
+    B.stage = function (now) {
+        const ag = B.agenda(now);
+        const today = ag.evs.filter(e => sameDay(new Date(e.start), now));
+        const moreToday = ag.nxt && sameDay(new Date(ag.nxt.start), now);
+        ag.skipped = [];
+        ag.late = null;
+        if (ag.cur && ag.inCall === false) {
+            if (!ag.cur.tentative && now.getTime() - T(ag.cur) < LATE_WINDOW) ag.late = ag.cur;
+            else ag.skipped = [ag.cur].concat(ag.curAlso);
+            ag.cur = undefined;
+        }
+        const mode = ag.cur || ag.inCall ? 'live' : ag.late || (ag.nxt && ag.until <= SOON) ? 'soon' : !moreToday && !ag.skipped.length && now.getHours() >= EOD_HOUR ? 'eod' : 'free';
+        if (document.body.getAttribute('data-mode') !== mode) document.body.setAttribute('data-mode', mode);
+        if (mode === 'live') stageLive(now, ag);
+        else if (mode === 'soon') stageSoon(now, ag);
+        else if (mode === 'eod') stageEod(now, ag, today);
+        else stageFree(now, ag, today);
+        return { mode, ag, today };
+    };
+
     B.start = function () {
         const segs = $('segs');
         if (segs) segs.innerHTML = new Array(VOL_SEGS + 1).join('<s></s>');
