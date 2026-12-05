@@ -284,9 +284,8 @@ The board has several designs. Tap the **GEEKSPOONS** wordmark in the top-left c
 | Next | `/next` | v2. The 12-hour dial (rim carries the next eleven hours, hatched when not accepted, clashes on an inner ring) beside the reactive stage from `B.stage`. No agenda list, volume, output, SNAP or REC |
 | Horizon | `/horizon` | v2. Slab clock, the reactive stage from `B.stage`, and the strip chart of the day sliding under a fixed now line (hatched when not accepted, clashes in lanes). No album art, volume, output, SNAP or REC |
 | Terminal | `/terminal` | v2. Green-phosphor console. The STATUS box is the main readout (stretched clock, MODE, the count, a text progress bar); the right-hand box runs one program per mode from `B.stage`: the calendar listing, a reverse-video incoming call, the session, tomorrow. No volume, output, SNAP or REC |
-| Halo | `/halo` | No panels. Says what is going on in plain words ("Free for 18:42, until Stand-up at 3:00p"), with the day as one arc and a light at "now". The light and the accent colour follow the moment: teal when free, gold within 10 minutes of a meeting or its end, blue in a meeting, red when the mic is live |
+| Halo | `/halo` | v2. No panels: the board says the situation in plain sentences (free for, starts in, left, on a call, that is the day), including who is in the meeting, a clash, a meeting not accepted and one not joined. The day is one arc with a light at now, and the glow colour is the mode. Keys double in height on a call. No volume, output, SNAP or REC |
 | Neon | `/neon` | v2. Yellow slab with the clock and day bar (turns red when the mic is live) beside the reactive stage from `B.stage`. No job queue, volume, output, SNAP or REC |
-| Guide | `/guide` | Hitchhiker's homage. "DON'T PANIC" in large friendly letters when free ("PANIC" when the mic is live), and the meeting in focus as a Guide entry with a dry remark |
 | Cluster | `/cluster` | v2. Truck instrument panel. Tach is the share of a meeting gone (only for a meeting you are in), speedo is minutes left or minutes to the next, and the driver-information screen carries the clock, the meeting in focus with who is in it, the trip computer and what follows. Five minutes out the screen is taken over by an alert with a large JOIN. The gear selector is the mic and the call: P muted, N muted on a call, D live. Keys double in height on a call. No volume, output, SNAP or REC |
 | Wasteland | `/wasteland` | Atomic-age wrist computer in one phosphor green: STAT (clock, condition bars, operator figure), DATA (meetings as a quest log), RADIO (Spotify and unread counts) |
 | Nixie | `/nixie` | Six glowing tubes for the time on a walnut and brass base, with the countdown on four smaller tubes |
@@ -520,7 +519,7 @@ Debug endpoint showing cached attention state and window titles for Outlook, Tea
 ├── board-terminal.html   # Board design "Terminal": green-phosphor console
 ├── board-halo.html       # Board design "Halo": plain words + day arc
 ├── board-neon.html       # Board design "Neon": yellow slab street-tech HUD
-├── board-guide.html, board-cluster.html,
+├── board-cluster.html,
 │   board-wasteland.html, board-nixie.html, board-quartz.html, board-basecamp.html, board-arkansas.html   # More board designs (see Board Designs)
 ├── index.html            # Original dashboard, now served at /classic
 ├── attention.lua         # Attention provider registry + background cache

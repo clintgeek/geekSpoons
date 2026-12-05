@@ -2,7 +2,7 @@
 <html lang="en" data-board="halo">
 <head>
 <meta charset="UTF-8">
-<meta name="board" content="Halo|plain words and a day arc">
+<meta name="board" content="Halo|plain words and a day arc (v2)">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#04060C">
@@ -19,6 +19,12 @@
    one arc across the screen with a light travelling along it. That light is
    the colour of the moment -- calm, soon, busy, live -- and it tints the
    whole board, so the state reads from the corner of an eye.
+   On the v2 system: B.stage (board-core.js) says whether you are free, about
+   to join, on a call or done, and whether you actually joined; Halo says it
+   as sentences, including who is in the meeting, a clash, a meeting you
+   have not accepted and one you have not joined. Five minutes out the
+   sentence and JOIN grow. On a call the keys double in height and the clock
+   and arc shrink. No volume, output, SNAP or REC.
    Markup, CSS and the drawing code live here; everything that talks to the
    Mac is in board-core.js. One static gradient, no blur, no animation: the
    target is an old Fire HD 8. */
@@ -38,7 +44,10 @@
     --gap: 12px;
 }
 /* The colour of the moment. Later rules win: live beats everything. */
-body { --glow: var(--calm); }
+body { --glow: var(--calm); --ctl: 15vh; --arc: 21vh; --clock: 25vh; }
+body[data-mode="live"] { --ctl: 30vh; --arc: 13vh; --clock: 13vh; }
+body[data-mode="soon"] { --clock: 15vh; }
+body[data-mode="eod"] { --ctl: 12vh; }
 body.busy { --glow: var(--busy); }
 body.soon { --glow: var(--soon); }
 body.live { --glow: var(--red); }
@@ -56,7 +65,7 @@ body.lost .sky { opacity: 0.08; }
 .frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 3px var(--red); opacity: 0; transition: opacity 0.12s; }
 body.live .frame { opacity: 1; }
 
-.deck { position: relative; z-index: 1; height: 100%; padding: 0 22px 16px; display: grid; grid-template-rows: 38px minmax(0, 1fr) 21vh 22vh; gap: var(--gap); }
+.deck { position: relative; z-index: 1; height: 100%; padding: 0 22px 16px; display: grid; grid-template-rows: 38px minmax(0, 1fr) var(--arc) var(--ctl); gap: var(--gap); }
 
 /* ---- top line ---- */
 .bar { display: flex; align-items: center; gap: 20px; font-size: 12px; font-weight: 500; letter-spacing: 0.22em; color: var(--dim); text-transform: uppercase; }
@@ -72,10 +81,10 @@ body.lost .link { color: var(--red); }
 body.lost .link .dot { background: var(--red); }
 
 /* ---- hero: the time, then what is going on, in words ---- */
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; min-height: 0; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 26vw; gap: 3vw; min-height: 0; min-width: 0; }
 .voice { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
 .clock { display: flex; align-items: flex-start; line-height: 0.86; }
-.clock #hm { font-size: 27vh; font-weight: 200; letter-spacing: -0.03em; margin-left: -0.04em; }
+.clock #hm { font-size: var(--clock); font-weight: 200; letter-spacing: -0.03em; margin-left: -0.04em; }
 .clock .ap { margin: 2.6vh 0 0 14px; font-size: 2vh; font-weight: 500; letter-spacing: 0.24em; color: var(--faint); }
 .say { margin-top: 2.2vh; font-size: 6.6vh; font-weight: 300; line-height: 1.08; letter-spacing: -0.01em; white-space: nowrap; }
 .say em { font-style: normal; font-weight: 400; color: var(--glow); }
@@ -126,11 +135,24 @@ body.lost .link .dot { background: var(--red); }
 .arc .sun.out { fill: var(--bg); stroke: var(--glow); stroke-width: 2; }
 
 /* ---- controls: same positions in every design ---- */
-.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 250px; gap: var(--gap); min-height: 0; }
-.key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.7vh; border: 1px solid var(--hair); border-radius: 30px; background: var(--glass); transition: transform 0.06s; overflow: hidden; }
+.controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--gap); min-height: 0; }
+.key { display: flex; align-items: center; justify-content: center; gap: 1.2vw; border: 1px solid var(--hair); border-radius: 30px; background: var(--glass); transition: transform 0.06s; overflow: hidden; }
 .key:active { transform: scale(0.985); }
-.key i { font-size: 6vh; color: var(--dim); }
-.key .name { font-size: 3.3vh; font-weight: 500; letter-spacing: 0.16em; line-height: 1.1; }
+.key i { font-size: 5vh; color: var(--dim); }
+.key .txt { display: flex; flex-direction: column; gap: 0.4vh; min-width: 0; text-align: left; }
+body[data-mode="live"] .key { flex-direction: column; gap: 1vh; }
+body[data-mode="live"] .key i { font-size: 9vh; }
+body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
+body[data-mode="live"] .key .name { font-size: 4vh; }
+/* v2: a second quiet line, and the sentence grows when it is time to go */
+.also { margin-top: 0.8vh; display: flex; align-items: center; gap: 1.2vw; min-width: 0; font-size: 2.6vh; color: var(--soon); }
+.also:empty { display: none; }
+.also .txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .join { flex: none; }
+body[data-mode="soon"] .say { font-size: 8.4vh; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body[data-mode="soon"] .more .join { height: 9vh; padding: 0 4vw; font-size: 4.4vh; }
+.arc .ev.tent { stroke-dasharray: 2 9; }
+.key .name { font-size: 2.9vh; font-weight: 500; letter-spacing: 0.16em; line-height: 1.1; }
 .key .hint { font-size: 11px; font-weight: 500; letter-spacing: 0.24em; color: var(--faint); text-transform: uppercase; }
 .key.hot { background: var(--red); border-color: var(--red); color: #fff; }
 .key.hot i, .key.hot .hint { color: rgba(255, 255, 255, 0.88); }
@@ -184,6 +206,7 @@ body.lost .link .dot { background: var(--red); }
             <div class="clock"><span id="hm">--:--</span><span class="ap" id="ap"></span></div>
             <div class="say" id="say"></div>
             <div class="more" id="more"></div>
+            <div class="also" id="alsoLine"></div>
             <div class="then" id="then"></div>
         </div>
         <div class="right">
@@ -197,11 +220,9 @@ body.lost .link .dot { background: var(--red); }
                 <div class="tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
                 <div class="trk"><div class="fill" id="fill"></div></div>
                 <div class="transport">
-                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
                     <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
                     <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
                     <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
-                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
                 </div>
             </div>
         </div>
@@ -210,21 +231,9 @@ body.lost .link .dot { background: var(--red); }
     <section class="arc" id="arc"></section>
 
     <footer class="controls">
-        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
-        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
-        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
-        <div class="aux">
-            <div class="vol">
-                <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
-                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
-                <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
-            </div>
-            <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
-            <div class="pair">
-                <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
-                <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
-            </div>
-        </div>
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
     </footer>
 </div>
 
@@ -239,36 +248,83 @@ const cells = (s) => esc(s).replace(/\d/g, d => '<i>' + d + '</i>');
 const when = (d, now) => (d.toDateString() === now.toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short' }) + ' ') + B.tf(d);
 const SOON_MS = 10 * 60e3;
 
+// "with Ann, Bob and 3 others", from what the calendar helper knows.
+const firstName = (n) => String(n).split(/[ ,]/)[0];
+function company(e) {
+    const p = e && e.people;
+    if (!p || !p.names || p.count <= 1) return '';
+    if (p.count === 2 && p.names.length === 1) return ' with ' + esc(p.names[0]);
+    const shown = p.names.slice(0, 2).map(firstName), rest = p.count - 1 - shown.length;
+    return ' with ' + esc(shown.join(', ')) + (rest > 0 ? ' and ' + rest + ' other' + (rest > 1 ? 's' : '') : '');
+}
+const joinPill = (e, now, text) => B.joinable(e, now) ? '<button class="join" data-join="' + esc(e.joinURL) + '">' + (text || 'JOIN') + '</button>' : '';
+
 function renderVoice(now) {
     B.setText('hm', B.hm(now));
     B.setText('ap', now.getHours() < 12 ? 'AM' : 'PM');
 
-    const ag = B.agenda(now), cur = ag.cur, nxt = ag.nxt;
-    const after = nxt ? ag.evs[ag.evs.indexOf(nxt) + 1] : null;
-    let say, more = '', then = '', join = null;
-    if (cur) {
+    // B.stage says which situation this is; Halo says it in plain words.
+    const v = B.stage(now), ag = v.ag, cur = ag.cur, nxt = ag.nxt, t = now.getTime();
+    const name = (e) => '<b>' + esc(e.title || 'Untitled') + '</b>';
+    const unsure = (e) => e && e.tentative ? ' You have not accepted it.' : '';
+    let say, more = '', then = '', join = '', also = '', alsoJoin = '';
+    if (v.mode === 'live' && cur) {
         say = '<em>' + cells(B.countdown(ag.left)) + '</em> left';
-        more = 'in <b>' + esc(cur.title || 'Untitled') + '</b>, until ' + B.tf(new Date(cur.end));
-        if (nxt) then = 'Then ' + (nxt.title || 'Untitled') + ' at ' + when(new Date(nxt.start), now);
-        if (B.joinable(cur, now)) join = cur;
-    } else if (nxt) {
-        const s = new Date(nxt.start);
-        say = 'Free for <em>' + cells(B.countdown(ag.until)) + '</em>';
-        more = 'until <b>' + esc(nxt.title || 'Untitled') + '</b> at ' + when(s, now);
+        more = 'in ' + name(cur) + company(cur) + ', until ' + B.tf(new Date(cur.end));
+        if (t - new Date(cur.start).getTime() < 10 * 60e3) join = joinPill(cur, now);
+        if (nxt) {
+            const gap = new Date(nxt.start).getTime() - new Date(cur.end).getTime();
+            then = (gap <= 5 * 60e3 ? 'Hard stop: ' : 'Then ') + (nxt.title || 'Untitled') + ' at ' + when(new Date(nxt.start), now);
+        }
+        if (ag.curAlso.length) { also = 'You are double booked with ' + esc(ag.curAlso[0].title || 'Untitled') + '.'; alsoJoin = joinPill(ag.curAlso[0], now, 'JOIN THAT'); }
+    } else if (v.mode === 'live') {
+        say = 'On a call for <em>' + cells(B.countdown(ag.callSince ? t - ag.callSince : 0)) + '</em>';
+        more = 'Nothing was scheduled.';
+        if (nxt) then = 'Next is ' + (nxt.title || 'Untitled') + ' at ' + when(new Date(nxt.start), now);
+    } else if (ag.late) {
+        say = 'Started <em>' + cells(B.countdown(t - new Date(ag.late.start).getTime())) + '</em> ago';
+        more = name(ag.late) + company(ag.late) + ' is waiting.';
+        join = joinPill(ag.late, now);
+    } else if (v.mode === 'soon') {
+        say = 'Starts in <em>' + cells(B.countdown(ag.until)) + '</em>';
+        more = name(nxt) + company(nxt) + '.' + unsure(nxt);
+        join = joinPill(nxt, now);
+        if (ag.nxtAlso.length) { also = 'It clashes with ' + esc(ag.nxtAlso[0].title || 'Untitled') + '.'; alsoJoin = joinPill(ag.nxtAlso[0], now, 'JOIN THAT'); }
+    } else if (v.mode === 'eod') {
+        const later = ag.evs.filter(e => new Date(e.start).getTime() > t);
+        const day = later.length ? new Date(later[0].start) : null;
+        const evs = day ? later.filter(e => new Date(e.start).toDateString() === day.toDateString()) : [];
+        say = 'That is the day.';
+        if (day) {
+            const tomorrow = new Date(t + 86400e3).toDateString() === day.toDateString();
+            const mins = evs.reduce((a, e) => a + (new Date(e.end) - new Date(e.start)), 0);
+            more = (tomorrow ? 'Tomorrow' : day.toLocaleDateString([], { weekday: 'long' })) + ' starts at ' + B.tf(day) + ' with ' + name(evs[0]) + '.';
+            then = evs.length + ' meeting' + (evs.length > 1 ? 's' : '') + ', ' + B.spanText(mins) + ' booked.';
+        } else more = 'Nothing is coming up.';
+    } else if (nxt && new Date(nxt.start).toDateString() === now.toDateString()) {
+        const after = ag.evs[ag.evs.indexOf(nxt) + 1];
+        say = 'Free for <em>' + cells(B.spanText(ag.until)) + '</em>';
+        more = 'until ' + name(nxt) + company(nxt) + ' at ' + B.tf(new Date(nxt.start)) + '.' + unsure(nxt);
+        join = joinPill(nxt, now, 'JOIN EARLY');
         if (after) then = 'Then ' + (after.title || 'Untitled') + ' at ' + when(new Date(after.start), now);
-        if (B.joinable(nxt, now)) join = nxt;
+        if (ag.skipped.length) { also = esc(ag.skipped[0].title || 'Untitled') + ' is on now. You have not joined.'; alsoJoin = joinPill(ag.skipped[0], now, 'JOIN THAT'); }
+        else if (ag.nxtAlso.length) also = 'It clashes with ' + esc(ag.nxtAlso[0].title || 'Untitled') + '.';
     } else {
-        say = 'Nothing scheduled';
-        more = 'Your calendar is clear.';
+        say = 'Free all day';
+        more = nxt ? 'Next is ' + name(nxt) + ' on ' + when(new Date(nxt.start), now) + '.' : 'Your calendar is clear.';
+        if (ag.skipped.length) { also = esc(ag.skipped[0].title || 'Untitled') + ' is on now. You have not joined.'; alsoJoin = joinPill(ag.skipped[0], now, 'JOIN THAT'); }
     }
+    // A title that ends a sentence itself ("Hello!") does not get a second full stop.
+    more = more.replace(/([!?.])<\/b>\./g, '$1</b>');
     B.setHTML($('say'), say);
-    B.setHTML($('more'), '<span class="txt">' + more + '</span>' + (join ? '<button class="join" data-join="' + esc(join.joinURL) + '">JOIN</button>' : ''));
+    B.setHTML($('more'), '<span class="txt">' + more + '</span>' + join);
+    B.setHTML($('alsoLine'), also ? '<span class="txt">' + also + '</span>' + alsoJoin : '');
     B.setText('then', then);
 
     // The colour of the moment. body.live is the core's, and outranks these.
-    const soon = ag.closing || (!cur && !!nxt && ag.until <= SOON_MS);
+    const soon = v.mode === 'soon' || (!!cur && ag.closing);
     document.body.classList.toggle('soon', soon);
-    document.body.classList.toggle('busy', !!cur && !soon);
+    document.body.classList.toggle('busy', v.mode === 'live' && !soon);
     return ag;
 }
 
@@ -309,10 +365,10 @@ function renderArc(now, ag) {
         svg += '<text class="hour" x="' + X(v).toFixed(1) + '" y="' + (Y(v) + 20).toFixed(1) + '">' + ((h % 12) || 12) + (h % 24 < 12 ? 'A' : 'P') + '</text>';
     }
     evs.forEach(p => {
-        const cls = p.e === ag.cur ? ' cur' : p.e === ag.nxt ? ' nxt' : p.en <= t ? ' done' : '';
+        const cls = (p.e === ag.cur ? ' cur' : p.e === ag.nxt || p.e === ag.late ? ' nxt' : p.en <= t ? ' done' : '') + (p.e.tentative ? ' tent' : '');
         svg += '<path class="ev' + cls + '" d="' + path(u(p.s), u(p.en)) + '"/>';
     });
-    const focus = evs.find(p => p.e === (ag.cur || ag.nxt));
+    const focus = evs.find(p => p.e === (ag.cur || ag.late || ag.nxt));
     if (focus) {
         const v = (u(focus.s) + u(focus.en)) / 2;
         let name = focus.e.title || 'Untitled';
