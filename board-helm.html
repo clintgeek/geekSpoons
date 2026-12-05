@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en" data-board="helm">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Helm|1990s marine electronics (v2)">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#070D18">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons Helm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Share+Tech+Mono&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Helm.
+   The helm of a well-equipped fishing boat, around 1995: separate
+   instruments bolted into a dark console, each with its own bezel, soft keys
+   and small print. Not nautical decoration -- marine electronics.
+     SONAR      the day as a fish-finder chart. The seabed rises where the
+                day is busy, each meeting is a return arching over it, and
+                the cursor is now. The big digits are the reading that
+                matters in the current mode.
+     GPS        the next meeting is the waypoint: name, ETA, time to go, crew.
+                Its page changes with the mode, the way a GPS changes page:
+                NAV, ARRIVAL ALARM, ON STATION, TRIP LOG.
+     GAUGES     four engine gauges, each a true reading of something else:
+                FUEL is free time left today, LOAD is how booked the day is,
+                TEMP is the weather, VOLTS is the tablet's battery.
+     STEREO     Spotify.
+     VHF        the radio is the controls. Unread messages are traffic on
+                four channels; PUSH TO TALK is TRANSMIT, with a TX lamp.
+   body[data-mode] is free, soon, live or eod; B.stage (board-core.js) owns
+   that logic and fills the GPS unit's ids. On a call the radio doubles in
+   height and the instruments above give up the room.
+   Green and aqua are the instruments, amber is a warning, and red is the
+   mic and urgent traffic and nothing else.
+   The chart is a canvas redrawn once a minute; nothing animates. Sizes are
+   in vw / vh: the Fire lays the page out at 961x601. */
+:root {
+    --navy: #060b14;
+    --console: #0b1320;
+    --housing: #161f2e;
+    --housing-hi: #232f44;
+    --bezel: #2d3a52;
+    --screen: #04100f;
+    --grn: #63f5a4;
+    --aqua: #57c9c4;
+    --dimg: #2c7a63;
+    --faintg: #123a31;
+    --amber: #ffb23e;
+    --red: #ff2e3a;
+    --text: #cfe0e4;
+    --dim: #7f93a3;
+    --faint: #46566a;
+    --cond: 'Barlow Condensed', 'Avenir Next Condensed', 'Arial Narrow', sans-serif;
+    --mono: 'Share Tech Mono', ui-monospace, Menlo, monospace;
+    --small: max(10px, 1.08vw);
+    --gap: 10px;
+    --ctl: 16vh;
+    --gauges: 15vh;
+}
+body[data-mode="live"] { --ctl: 30vh; --gauges: 11vh; }
+body[data-mode="eod"] { --ctl: 13vh; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--navy); }
+/* the console: a dark textured panel the instruments are bolted into */
+body { color: var(--text); font-family: var(--cond); font-weight: 600; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.035) 0.6px, rgba(0, 0, 0, 0) 1px) 0 0 / 5px 5px, var(--console); }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 4px var(--red); opacity: 0; }
+body.live .frame { opacity: 1; }
+.tiny { font-size: var(--small); font-weight: 600; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
+
+.deck { height: 100%; padding: 0 12px 12px; display: grid; grid-template-rows: 34px minmax(0, 1fr) 7.2vh var(--ctl); gap: var(--gap); }
+
+/* ---- top line ---- */
+.bar { display: flex; align-items: center; gap: 1.4vw; min-width: 0; font-size: 13px; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; white-space: nowrap; border-bottom: 1px solid var(--housing-hi); }
+.bar .mark { align-self: stretch; display: flex; align-items: center; color: var(--text); font-weight: 700; letter-spacing: 0.26em; cursor: pointer; }
+.bar .mark b { color: var(--aqua); margin-left: 0.5em; }
+.bar .mark::after { content: '\25BE'; margin-left: 6px; color: var(--aqua); }
+.bar #wx { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--aqua); }
+.bar .spacer { flex: 1; }
+.bar .air { display: none; padding: 1px 10px 0; background: var(--red); color: #fff; font-weight: 700; letter-spacing: 0.3em; }
+body.live .bar .air { display: block; }
+.link { display: flex; align-items: center; gap: 7px; }
+.link::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--grn); }
+body.lost .link { color: var(--amber); }
+body.lost .link::before { background: none; border: 1px solid var(--amber); }
+
+/* ---- an instrument: housing, four screws, a strip of small print ---- */
+.unit { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0.6vh; padding: 0.7vh 0.8vw 0.9vh; border: 1px solid var(--bezel); border-radius: 1vh;
+    background:
+        radial-gradient(circle at 0.7vw 0.9vh, #0a0f18 0, #0a0f18 0.22vw, rgba(0, 0, 0, 0) 0.28vw),
+        radial-gradient(circle at calc(100% - 0.7vw) 0.9vh, #0a0f18 0, #0a0f18 0.22vw, rgba(0, 0, 0, 0) 0.28vw),
+        radial-gradient(circle at 0.7vw calc(100% - 0.9vh), #0a0f18 0, #0a0f18 0.22vw, rgba(0, 0, 0, 0) 0.28vw),
+        radial-gradient(circle at calc(100% - 0.7vw) calc(100% - 0.9vh), #0a0f18 0, #0a0f18 0.22vw, rgba(0, 0, 0, 0) 0.28vw),
+        linear-gradient(180deg, var(--housing-hi) 0%, var(--housing) 14%, #0f1724 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 3px 0 rgba(0, 0, 0, 0.5); }
+.unit > .plate { display: flex; align-items: center; justify-content: space-between; gap: 1vw; padding: 0 1.6vw; min-width: 0; }
+.unit > .plate b { color: var(--text); font-weight: 700; letter-spacing: 0.24em; }
+.unit > .plate .led { display: inline-block; width: 0.7vw; height: 0.7vw; margin-right: 0.5vw; border-radius: 50%; background: var(--grn); vertical-align: 0.05em; }
+body.live .unit > .plate .led.tx { background: var(--red); }
+.lcd { position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 2px solid #05080d; border-radius: 0.6vh; background: var(--screen); color: var(--grn); box-shadow: inset 0 0 1.6vw rgba(0, 0, 0, 0.9); }
+body.lost .lcd { color: var(--dimg); }
+
+.main { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); gap: var(--gap); min-height: 0; min-width: 0; }
+.right { display: grid; grid-template-rows: minmax(0, 1fr) var(--gauges); gap: var(--gap); min-height: 0; min-width: 0; }
+
+/* ---- sonar ---- */
+.sonar .lcd canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+.readout { position: absolute; top: 0.8vh; left: 0.9vw; display: flex; flex-direction: column; gap: 0.3vh; padding: 0.5vh 0.7vw 0.4vh; background: rgba(4, 16, 15, 0.82); }
+.readout .row { display: flex; align-items: flex-end; gap: 0.6vw; }
+.readout .unit-l { padding-bottom: 0.4vh; font-family: var(--mono); font-size: 2.2vh; color: var(--grn); }
+.stamp { position: absolute; font-family: var(--mono); font-size: var(--small); letter-spacing: 0.06em; color: var(--aqua); white-space: nowrap; background: rgba(4, 16, 15, 0.7); padding: 0 0.4vw; }
+.stamp.tr { top: 0.8vh; right: 0.9vw; }
+.stamp.bl { bottom: 0.7vh; left: 0.9vw; }
+.stamp.br { bottom: 0.7vh; right: 0.9vw; }
+.fishid { position: absolute; transform: translate(-50%, -100%); font-family: var(--mono); font-size: var(--small); color: var(--amber); white-space: nowrap; max-width: 22vw; overflow: hidden; text-overflow: ellipsis; background: rgba(4, 16, 15, 0.7); padding: 0 0.4vw; }
+.softkeys { position: absolute; right: -1px; top: 26%; bottom: 20%; display: none; }
+/* seven-segment readouts */
+.seven { display: block; flex: none; }
+.seven .gh { fill: rgba(99, 245, 164, 0.07); }
+.seven .lt { fill: currentColor; }
+
+/* ---- gps ---- */
+.gps .lcd { display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 0.6vh 0.9vw 0.8vh; }
+.gps .hd { display: flex; align-items: center; justify-content: space-between; gap: 1vw; padding-bottom: 0.4vh; border-bottom: 1px solid var(--faintg); font-family: var(--mono); font-size: var(--small); color: var(--aqua); white-space: nowrap; }
+.gps .hd .pg i { display: none; font-style: normal; }
+body[data-mode="free"] .pg .p-free, body[data-mode="soon"] .pg .p-soon, body[data-mode="live"] .pg .p-live, body[data-mode="eod"] .pg .p-eod { display: inline; }
+.gps .hd #clockBox { display: flex; align-items: center; gap: 0.5vw; color: var(--grn); }
+.mode { display: none; flex-direction: column; justify-content: center; gap: 0.5vh; min-width: 0; min-height: 0; overflow: hidden; }
+body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: flex; }
+.k { font-family: var(--mono); font-size: var(--small); letter-spacing: 0.08em; color: var(--dimg); text-transform: uppercase; white-space: nowrap; }
+.title { font-size: 4.4vh; font-weight: 700; line-height: 1.02; letter-spacing: 0.03em; text-transform: uppercase; color: var(--grn); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { font-family: var(--mono); font-size: 2.3vh; color: var(--aqua); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who { font-size: 2.4vh; font-weight: 500; letter-spacing: 0.03em; color: var(--dimg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who b { color: var(--aqua); font-weight: 600; }
+.fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1.4vw; align-items: end; }
+.fields .big { color: var(--grn); }
+.tags { display: flex; gap: 0.6vw; flex-wrap: wrap; }
+.tags:empty, .slot:empty, .also:empty { display: none; }
+.tag { padding: 0 0.6vw; font-family: var(--mono); font-size: var(--small); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+.tag.warn { background: var(--amber); color: #1a1000; }
+.tag.soft { border: 1px solid var(--dimg); color: var(--dimg); }
+.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.2vh 0.5vw; border: 1px solid var(--amber); font-size: 2.1vh; font-weight: 500; color: var(--amber); }
+.also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .txt b { margin-right: 0.6vw; font-family: var(--mono); font-weight: 400; font-size: var(--small); text-transform: uppercase; }
+.also .txt i { font-style: normal; color: var(--text); }
+/* JOIN is the unit's ENTER key: a rubber button with a lit legend */
+.go { flex: none; height: 5.6vh; padding: 0 1.6vw; border: 1px solid #05080d; border-radius: 0.8vh; background: linear-gradient(180deg, #3a4863 0%, #212b3f 100%); color: var(--grn); font-weight: 700; font-size: 2.4vh; letter-spacing: 0.2em; box-shadow: 0 0.4vh 0 #05080d, inset 0 1px 0 rgba(255, 255, 255, 0.18); white-space: nowrap; }
+.go:active { transform: translateY(0.3vh); box-shadow: 0 0.1vh 0 #05080d; }
+.also .go { height: 3.8vh; padding: 0 1vw; font-size: 1.8vh; color: var(--amber); }
+.slot { display: flex; }
+/* the arrival alarm: amber, and the ENTER key takes the width */
+body[data-mode="soon"] .gps .lcd { color: var(--amber); border-color: var(--amber); }
+.m-soon .title, .m-soon .fields .big { color: var(--amber); }
+.m-soon .slot > .go { flex: 1; height: 8.4vh; font-size: 4vh; color: var(--amber); }
+.nojoin { font-family: var(--mono); font-size: var(--small); color: var(--dimg); text-transform: uppercase; }
+.rows { display: grid; gap: 0.2vh; min-width: 0; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.8vw; align-items: baseline; white-space: nowrap; font-size: 2.4vh; }
+.row b { font-family: var(--mono); font-weight: 400; font-size: 2vh; color: var(--aqua); }
+.row span { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
+.row em { font-style: normal; font-family: var(--mono); font-size: var(--small); color: var(--dimg); }
+.stats { display: flex; gap: 1.4vw; font-family: var(--mono); font-size: 2vh; color: var(--aqua); white-space: nowrap; }
+.stats b { font-weight: 400; color: var(--grn); }
+#after.hard #aLabel { color: var(--amber); }
+
+/* ---- engine gauges ---- */
+.gauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6vw; padding: 0.5vh 0.6vw; min-height: 0; border: 1px solid var(--bezel); border-radius: 1vh; background: linear-gradient(180deg, var(--housing) 0%, #0f1724 100%); }
+.gauge { position: relative; min-width: 0; min-height: 0; }
+.gauge svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.gauge .rim { fill: #05080d; stroke: #8b98ab; stroke-width: 2.5; }
+.gauge .tk { stroke: var(--text); stroke-width: 1.6; }
+.gauge .zone { fill: none; stroke: var(--amber); stroke-width: 3; }
+.gauge .nd { stroke: #ff8a2a; stroke-width: 2.4; stroke-linecap: round; }
+.gauge .hub { fill: #1a2332; stroke: #8b98ab; stroke-width: 1; }
+.gauge text { fill: var(--text); font-family: var(--cond); font-weight: 700; text-anchor: middle; }
+.gauge .nm { font-size: 9px; letter-spacing: 0.14em; fill: var(--dim); }
+.gauge .vl { font-size: 11px; fill: var(--grn); font-family: var(--mono); font-weight: 400; }
+.gauge .sc { font-size: 8px; fill: var(--dim); }
+
+/* ---- stereo ---- */
+.stereo { display: flex; align-items: center; gap: 0.6vw; min-width: 0; padding: 0 0.6vw 0 1vw; border: 1px solid var(--bezel); border-radius: 1vh; background: linear-gradient(180deg, var(--housing) 0%, #0f1724 100%); }
+.stereo .tt { flex: 1; align-self: stretch; margin: 0.7vh 0; min-width: 0; display: flex; align-items: center; gap: 1vw; padding: 0 0.9vw; white-space: nowrap; cursor: pointer; font-family: var(--mono); }
+.stereo .tt b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; font-size: 2.6vh; text-transform: uppercase; }
+.stereo .tt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2vh; color: var(--dimg); text-transform: uppercase; }
+.stereo button { flex: none; width: 5.4vw; height: 5vh; display: flex; align-items: center; justify-content: center; font-size: 2.6vh; color: var(--dim); border: 1px solid #05080d; border-radius: 0.7vh; background: linear-gradient(180deg, #2c3850 0%, #1a2233 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.stereo button:active { color: var(--grn); }
+.stereo .pp { color: var(--text); }
+
+/* ---- VHF: the radio is the controls ---- */
+.vhf { display: grid; grid-template-columns: 25vw minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0.6vh 0.8vw; }
+.vhf > .plate { grid-column: 1 / 5; }
+.traffic { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 2px; padding: 3px; }
+.sig { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.5vw; min-width: 0; padding: 0 0.5vw; text-align: left; font-family: var(--mono); font-size: 2vh; color: var(--dimg); white-space: nowrap; }
+.sig .ch { color: var(--faintg); }
+.sig .nm { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
+.sig .c { font-size: 2.8vh; color: var(--dimg); }
+.sig .c:empty::before { content: '--'; color: var(--faintg); }
+.sig.attention { color: var(--grn); background: rgba(99, 245, 164, 0.1); }
+.sig.attention .ch, .sig.attention .c { color: var(--grn); }
+.sig.urgent { background: var(--red); color: #fff; }
+.sig.urgent .ch, .sig.urgent .c { color: #fff; }
+.sig:active { background: var(--faintg); }
+body[data-mode="live"] .traffic { grid-template-columns: 1fr; }
+.key { position: relative; display: flex; align-items: center; justify-content: center; gap: 1vw; min-width: 0; overflow: hidden; border: 1px solid #05080d; border-radius: 1vh; background: linear-gradient(180deg, #33405a 0%, #1c2536 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0.5vh 0 #05080d; transition: transform 0.06s; }
+.key:active { transform: translateY(0.3vh); }
+.key i { font-size: 4.8vh; color: var(--aqua); }
+.key .txt { display: flex; flex-direction: column; gap: 0.3vh; min-width: 0; text-align: left; }
+.key .name { font-size: 3.4vh; font-weight: 700; letter-spacing: 0.12em; line-height: 1; white-space: nowrap; }
+.key .hint { font-size: var(--small); letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
+body[data-mode="live"] .key { flex-direction: column; gap: 1vh; }
+body[data-mode="live"] .key i { font-size: 8.4vh; }
+body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
+body[data-mode="live"] .key .name { font-size: 4.6vh; }
+/* the TX lamp: lit while push to talk is held or the mic is open */
+.key .lamp { position: absolute; top: 1vh; right: 1vw; display: flex; align-items: center; gap: 0.4vw; font-family: var(--mono); font-size: var(--small); color: var(--faint); }
+.key .lamp::before { content: ''; width: 0.9vw; height: 0.9vw; border-radius: 50%; background: #2a1416; border: 1px solid #05080d; }
+#talk.hot .lamp, body.live #talk .lamp { color: #fff; }
+#talk.hot .lamp::before, body.live #talk .lamp::before { background: var(--red); box-shadow: 0 0 0.8vw var(--red); }
+/* TRANSMIT is the big ribbed rubber key */
+#talk { background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0, rgba(0, 0, 0, 0.16) 2px, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0) 8px), linear-gradient(180deg, #46567a 0%, #232e45 100%); }
+#talk i { color: var(--text); }
+#mic.safe i { color: var(--grn); }
+#mic.hot, #talk.hot { background: var(--red); border-color: var(--red); color: #fff; }
+#mic.hot i, #mic.hot .hint, #talk.hot i, #talk.hot .hint { color: #fff; }
+#talk.hot { transform: translateY(0.3vh); }
+/* camera on: amber, because red belongs to the mic */
+#cam.hot { background: var(--amber); border-color: var(--amber); color: #1a1000; }
+#cam.hot i, #cam.hot .hint { color: #1a1000; }
+
+/* the incoming-call banner is redundant here: the arrival alarm is the same job */
+.call { display: none !important; }
+
+/* ---- sheets: playlists and the design switcher (board-core.js) ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(3, 6, 11, 0.9); display: none; align-items: center; justify-content: center; }
+.sheet.open { display: flex; }
+.sheet .box { width: 48vw; max-width: 90vw; max-height: 88vh; overflow-y: auto; padding: 12px; border: 2px solid var(--bezel); border-radius: 1vh; background: var(--screen); }
+.sheet .box .label { display: block; margin-bottom: 8px; font-family: var(--mono); font-size: var(--small); color: var(--aqua); text-transform: uppercase; }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 7.6vh; padding: 0 12px; font-size: 3.2vh; font-weight: 700; letter-spacing: 0.04em; color: var(--grn); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet .pl.sub { padding-left: 40px; }
+.sheet .pl:active, .sheet .pl.cur { background: var(--grn); color: var(--screen); }
+.sheet .pl small { font-family: var(--mono); font-size: var(--small); font-weight: 400; color: var(--dimg); margin-left: 10px; }
+.sheet .pl.cur small, .sheet .pl:active small { color: var(--screen); }
+</style>
+</head>
+<body data-mode="free">
+<div class="frame"></div>
+<div class="call" id="call"><span id="callWhen"></span><b id="callTitle"></b><button id="callJoin"></button></div>
+
+<div class="deck">
+    <header class="bar">
+        <span class="mark">GEEKSPOONS<b>MARINE</b></span>
+        <span id="date"></span>
+        <span id="wx"></span>
+        <span class="spacer"></span>
+        <span class="air">TRANSMITTING</span>
+        <span class="spacer"></span>
+        <span id="batt"></span>
+        <span class="link"><span id="linkText">LINKED</span></span>
+    </header>
+
+    <main class="main">
+        <section class="unit sonar">
+            <div class="plate tiny"><span><span class="led"></span><b>X-70</b> SONAR / DAILY SCHEDULE</span><span>200 kHz &middot; 20&deg; &middot; AUTO</span></div>
+            <div class="lcd" id="sonarLcd">
+                <canvas id="chart"></canvas>
+                <div class="readout"><span class="k" id="rdLabel">CLEAR FOR</span><div class="row"><div id="rdBig"></div><span class="unit-l" id="rdUnit"></span></div></div>
+                <span class="stamp tr" id="rngStamp"></span>
+                <span class="stamp bl" id="logStamp"></span>
+                <span class="stamp br">GRAYLINE &middot; FISH ID ON</span>
+                <span class="fishid" id="fishid"></span>
+            </div>
+        </section>
+
+        <div class="right">
+            <section class="unit gps">
+                <div class="plate tiny"><span><span class="led"></span><b>NAV-45</b> GPS</span><span>12 CH &middot; WAAS OFF</span></div>
+                <div class="lcd">
+                    <div class="hd">
+                        <span class="pg"><i class="p-free">NAV &middot; GOTO WAYPOINT</i><i class="p-soon">&#9888; ARRIVAL ALARM</i><i class="p-live">ON STATION</i><i class="p-eod">TRIP LOG</i></span>
+                        <span id="clockBox"><span id="clock"></span><span id="ap"></span></span>
+                    </div>
+
+                    <div class="mode m-free">
+                        <span class="k">WPT <span id="nWhen" style="color:var(--aqua)"></span></span>
+                        <div class="title" id="nTitle"></div>
+                        <div class="who" id="nWho"></div>
+                        <div class="tags" id="nTags"></div>
+                        <div class="also" id="nAlso"></div>
+                        <div class="also" id="fNow"></div>
+                        <div class="slot" id="nJoin"></div>
+                        <div class="rows" id="nRows"></div>
+                    </div>
+
+                    <div class="mode m-soon">
+                        <div class="fields"><span class="k" id="soonLabel">ETE</span><span></span><div class="big" id="soonBig"></div><div class="tags" id="sTags"></div></div>
+                        <div class="title" id="sTitle"></div>
+                        <div class="who" id="sWho"></div>
+                        <div class="also" id="sAlso"></div>
+                        <div class="slot" id="sJoin"></div>
+                    </div>
+
+                    <div class="mode m-live" id="mLive">
+                        <span class="k" id="liveLabel">Time left</span>
+                        <div class="title" id="lTitle"></div>
+                        <div class="who" id="lWho"></div>
+                        <div class="also" id="lAlso"></div>
+                        <div class="slot" id="lJoin"></div>
+                        <div id="after"><span class="k" id="aLabel">Then</span><div class="who"><b id="aTitle"></b> <span id="aWhen"></span></div><div class="slot" id="aJoin"></div></div>
+                    </div>
+
+                    <div class="mode m-eod">
+                        <span class="k" id="tomLabel">Tomorrow</span>
+                        <div class="stats"><span>ETD <b id="tFirst">&ndash;</b></span><span>WPTS <b id="tCount">&ndash;</b></span><span>UNDER WAY <b id="tHours">&ndash;</b></span></div>
+                        <div class="rows" id="tRows"></div>
+                        <div class="who" id="eodToday"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="gauges">
+                <div class="gauge" id="gFuel"></div>
+                <div class="gauge" id="gLoad"></div>
+                <div class="gauge" id="gTemp"></div>
+                <div class="gauge" id="gVolt"></div>
+            </section>
+        </div>
+    </main>
+
+    <div class="stereo">
+        <span class="tiny">AM &middot; FM &middot; <b style="color:var(--text)">AUX</b></span>
+        <div class="lcd tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
+        <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+        <button class="pp" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+        <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+    </div>
+
+    <footer class="unit vhf">
+        <div class="plate tiny"><span><span class="led tx"></span><b>VHF-FM</b> MARINE TRANSCEIVER &middot; 25W</span><span>RADIO TRAFFIC &middot; DUAL WATCH &middot; SQL AUTO</span></div>
+        <div class="lcd traffic">
+            <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><span class="ch">16</span><span class="nm">Mail</span><span class="c"></span></button>
+            <button class="sig" data-sig="teams" data-act="app_teams"><span class="ch">68</span><span class="nm">Teams</span><span class="c"></span></button>
+            <button class="sig" data-sig="slack" data-act="app_slack"><span class="ch">72</span><span class="nm">Slack</span><span class="c"></span></button>
+            <button class="sig" data-sig="messages" data-act="app_messages"><span class="ch">09</span><span class="nm">SMS</span><span class="c"></span></button>
+        </div>
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+        <button class="key" id="talk"><span class="lamp">TX</span><i class="ph-bold ph-broadcast"></i><span class="txt"><span class="name">TRANSMIT</span><span class="hint">hold to talk</span></span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
+    </footer>
+</div>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+// The GPS unit's pages are filled by B.stage (board-core.js). This file draws
+// the sonar chart, the segmented readouts and the gauges.
+const B = Board, $ = B.$, pad = B.pad;
+const S = (e) => new Date(e.start).getTime(), E = (e) => new Date(e.end).getTime();
+
+// ---------------------------------------------------------------- seven segments
+const SW = 56, SH = 100, ST = 6.5, SG = 2.2, SP = 12, CW = 18, LEAN = 0.09, VBH = 104;
+const sk = (x, y) => (x + (SH - y) * LEAN).toFixed(1) + ' ' + y.toFixed(1);
+const hseg = (y, a, b) => [[a + SG, y], [a + SG + ST, y - ST], [b - SG - ST, y - ST], [b - SG, y], [b - SG - ST, y + ST], [a + SG + ST, y + ST]];
+const vseg = (x, a, b) => [[x, a + SG], [x + ST, a + SG + ST], [x + ST, b - SG - ST], [x, b - SG], [x - ST, b - SG - ST], [x - ST, a + SG + ST]];
+const X0 = ST, X1 = SW - ST, Y0 = ST, YM = SH / 2, Y1 = SH - ST;
+const SEG = { a: hseg(Y0, X0, X1), b: vseg(X1, Y0, YM), c: vseg(X1, YM, Y1), d: hseg(Y1, X0, X1), e: vseg(X0, YM, Y1), f: vseg(X0, Y0, YM), g: hseg(YM, X0, X1) };
+const DIG = { '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', '-': 'g', ' ': '' };
+const poly = (pts, ox) => 'M' + pts.map(p => sk(p[0] + ox, p[1])).join('L') + 'Z';
+function seven(str, hVh) {
+    let x = 2, ghost = '', lit = '';
+    for (const ch of str) {
+        if (ch === ':') { const cx = x + CW / 2, r = 5.5; [32, 68].forEach(cy => { lit += poly([[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]], 0); }); x += CW + SP; continue; }
+        const on = DIG[ch] || '';
+        for (const k of 'abcdefg') { const p = poly(SEG[k], x); if (on.indexOf(k) >= 0) lit += p; else ghost += p; }
+        x += SW + SP;
+    }
+    const w = Math.ceil(x - SP + SH * LEAN + 4);
+    return '<svg class="seven" viewBox="0 0 ' + w + ' ' + VBH + '" style="height:' + hVh + 'vh;width:' + (hVh * w / VBH).toFixed(2) + 'vh" aria-hidden="true"><path class="gh" d="' + ghost + '"/><path class="lt" d="' + lit + '"/></svg>';
+}
+// h:mm above an hour, mm:ss below it.
+const clockOf = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return s >= 3600 ? [Math.min(99, Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)), 'HR'] : [pad(Math.floor(s / 60)) + ':' + pad(s % 60), 'MIN']; };
+
+// ---------------------------------------------------------------- the sonar chart
+// The day as a fish finder would draw it. The seabed rises where the day is
+// busy (an accepted meeting counts fully, a tentative one half, a clash
+// stacks). Each meeting is a return arching over it: solid if accepted,
+// broken if not. Everything is quantised to chunky pixels, like the LCD.
+const DAY0 = 7, DAY1 = 19, PX = 3;
+let chartKey = '';
+function renderChart(now, v) {
+    const cv = $('chart'), W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return null;
+    const ag = v.ag, today = v.today, t = now.getTime(), midnight = new Date(now).setHours(0, 0, 0, 0);
+    let h0 = DAY0, h1 = DAY1;
+    today.forEach(e => { h0 = Math.min(h0, new Date(e.start).getHours()); h1 = Math.max(h1, Math.min(24, Math.ceil((E(e) - midnight) / 3600e3))); });
+    const d0 = midnight + h0 * 3600e3, len = (h1 - h0) * 3600e3;
+    const X = (ms) => (ms - d0) / len * W;
+    const focus = ag.cur || ag.late || ag.nxt;
+    const out = { h0, h1, fx: null, fy: null };
+    const key = W + 'x' + H + today.map(e => e.start + e.end + (e.tentative ? 't' : '')).join() + (focus ? focus.start : '') + (ag.cur ? 'c' : '') + Math.floor(t / 60e3);
+
+    const cols = Math.floor(W / PX), rows = Math.floor(H / PX), win = 35 * 60e3;
+    const bed = (c) => {
+        const mid = d0 + (c + 0.5) / cols * len;
+        let load = 0;
+        today.forEach(e => { const o = Math.min(E(e), mid + win) - Math.max(S(e), mid - win); if (o > 0) load += o / (2 * win) * (e.tentative ? 0.5 : 1); });
+        // a little deterministic roughness so the bottom is not ruler-flat
+        const rough = Math.sin(c * 0.37) * 0.012 + Math.sin(c * 0.11 + 1.3) * 0.018;
+        return Math.round((0.88 - Math.min(1, load / 1.3) * 0.3 + rough) * rows);
+    };
+    // where the meeting in focus sits, for its label
+    if (focus && sameDay(new Date(focus.start), now)) {
+        const mid = (S(focus) + E(focus)) / 2, c = Math.max(0, Math.min(cols - 1, Math.floor(X(mid) / PX)));
+        out.fx = X(mid); out.fy = (bed(c) - Math.round(rows * 0.21)) * PX - 6;
+    }
+    if (key === chartKey) return out;
+    chartKey = key;
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#04100f'; g.fillRect(0, 0, W, H);
+    const dot = (c, r, col) => { g.fillStyle = col; g.fillRect(c * PX, r * PX, PX - 1, PX - 1); };
+    const nowCol = Math.floor(X(t) / PX);
+
+    // range lines and the hour scale
+    for (let k = 1; k < 4; k++) { const r = Math.round(rows * k / 4); for (let c = 0; c < cols; c += 3) dot(c, r, '#0e2a25'); }
+    // surface clutter
+    for (let c = 0; c < cols; c++) { const n = (Math.sin(c * 12.9898) * 43758.5453) % 1; if (Math.abs(n) > 0.55) dot(c, 1 + Math.floor(Math.abs(n) * 3), '#1c5a4a'); }
+    // the seabed: a bright top line, then a dithered return thinning with depth
+    for (let c = 0; c < cols; c++) {
+        const b = bed(c), past = c < nowCol;
+        for (let r = b; r < rows; r++) {
+            const d = r - b;
+            if (d === 0) dot(c, r, past ? '#2c7a63' : '#63f5a4');
+            else if (d < 3) dot(c, r, past ? '#1a4a3c' : '#2f9c78');
+            else if ((c + r) % 2 === 0 && d < 9) dot(c, r, past ? '#103028' : '#1c5a4a');
+            else if ((c * 3 + r * 5) % 7 === 0) dot(c, r, '#0e2a25');
+        }
+    }
+    // the returns: one arch per meeting
+    today.forEach(e => {
+        // a return is never narrower than a real fish arch would be
+        const mid = (X(S(e)) + X(E(e))) / 2 / PX, half = Math.max(5, (X(E(e)) - X(S(e))) / 2 / PX);
+        const c0 = Math.round(mid - half), c1 = Math.round(mid + half);
+        const isFocus = e === focus, past = E(e) <= t;
+        const col = isFocus ? (ag.cur ? '#ffffff' : '#ffb23e') : past ? '#2c7a63' : '#57c9c4';
+        const thick = Math.max(2, Math.min(6, 2 + Math.round(((e.people && e.people.count) || 1) / 5)));
+        const rise = Math.round(Math.min(rows * 0.09, half * 0.9));
+        const lift = Math.round(rows * 0.1);
+        for (let c = c0; c <= c1; c++) {
+            if (c < 0 || c >= cols) continue;
+            if (e.tentative && c % 3 === 0) continue;
+            const u = (c - c0) / Math.max(1, c1 - c0), top = bed(Math.round(mid)) - lift - Math.round(Math.sin(Math.PI * u) * rise);
+            for (let k = 0; k < thick; k++) dot(c, top + k, col);
+        }
+    });
+    // the cursor: now
+    if (nowCol >= 0 && nowCol < cols) { for (let r = 0; r < rows; r++) if (r % 2 === 0) dot(nowCol, r, '#cfe0e4'); }
+    return out;
+}
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+const hourLabel = (h) => pad(h % 24) + '00';
+
+// ---------------------------------------------------------------- gauges
+// 240 degrees of sweep, from lower left round to lower right.
+function gaugeFace(id, name, scale, zone) {
+    const A0 = -120, A1 = 120, pt = (r, a) => { const q = (a - 90) * Math.PI / 180; return [(50 + r * Math.cos(q)).toFixed(1), (50 + r * Math.sin(q)).toFixed(1)]; };
+    let s = '<circle class="rim" cx="50" cy="50" r="46"/>';
+    for (let i = 0; i <= 8; i++) { const a = A0 + (A1 - A0) * i / 8, p0 = pt(i % 2 ? 37 : 34, a), p1 = pt(41, a); s += '<line class="tk" x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] + '"/>'; }
+    if (zone) { const z0 = pt(41, A0 + (A1 - A0) * zone[0]), z1 = pt(41, A0 + (A1 - A0) * zone[1]); s += '<path class="zone" d="M' + z0[0] + ' ' + z0[1] + 'A41 41 0 0 1 ' + z1[0] + ' ' + z1[1] + '"/>'; }
+    scale.forEach((t, i) => { const p = pt(26, A0 + (A1 - A0) * i / (scale.length - 1)); s += '<text class="sc" x="' + p[0] + '" y="' + (+p[1] + 3) + '">' + t + '</text>'; });
+    s += '<text class="nm" x="50" y="70">' + name + '</text><text class="vl" x="50" y="84" id="' + id + 'V"></text>' +
+        '<line class="nd" id="' + id + 'N" x1="50" y1="50" x2="50" y2="14"/><circle class="hub" cx="50" cy="50" r="5"/>';
+    $(id).innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">' + s + '</svg>';
+}
+function setGauge(id, frac, text) {
+    const a = -120 + 240 * Math.max(0, Math.min(1, frac)), n = $(id + 'N');
+    if (n._a !== a) { n._a = a; n.setAttribute('transform', 'rotate(' + a.toFixed(1) + ' 50 50)'); }
+    B.setText(id + 'V', text);
+}
+gaugeFace('gFuel', 'FUEL', ['E', '½', 'F'], [0, 0.14]);
+gaugeFace('gLoad', 'LOAD %', ['0', '50', '100'], [0.8, 1]);
+gaugeFace('gTemp', 'TEMP °F', ['0', '60', '120'], null);
+gaugeFace('gVolt', 'VOLTS', ['10', '13', '16'], [0, 0.2]);
+
+function renderGauges(now, v) {
+    // FUEL: the share of the rest of the working day (8 to 6) that is still free.
+    const t = now.getTime(), d0 = new Date(now).setHours(8, 0, 0, 0), d1 = new Date(now).setHours(18, 0, 0, 0), from = Math.max(t, d0);
+    const ahead = Math.max(0, d1 - from);
+    const busyAhead = v.today.reduce((a, e) => a + Math.max(0, Math.min(E(e), d1) - Math.max(S(e), from)), 0);
+    const free = Math.max(0, ahead - busyAhead);
+    setGauge('gFuel', free / (10 * 3600e3), B.spanText(free));
+    // LOAD: how much of the working day is booked.
+    const booked = v.today.reduce((a, e) => a + Math.max(0, Math.min(E(e), d1) - Math.max(S(e), d0)), 0);
+    setGauge('gLoad', booked / (d1 - d0), Math.round(Math.min(1, booked / (d1 - d0)) * 100) + '%');
+    // TEMP: the weather line. VOLTS: the tablet's battery, 0-100% as 11.0-14.4 V.
+    const temp = parseInt($('wx').textContent, 10);
+    setGauge('gTemp', isNaN(temp) ? 0 : temp / 120, isNaN(temp) ? '--' : temp + '°');
+    const bat = parseInt(($('batt').textContent.match(/(\d+)%/) || [])[1], 10);
+    setGauge('gVolt', isNaN(bat) ? 0.5 : (1 + bat / 100 * 3.4) / 6, isNaN(bat) ? '--' : (11 + bat / 100 * 3.4).toFixed(1));
+}
+
+// ---------------------------------------------------------------- readouts
+B.render = (now) => {
+    const v = B.stage(now), ag = v.ag, t = now.getTime(), h = now.getHours();
+    B.setHTML($('clock'), seven((h % 12 || 12) + ':' + pad(now.getMinutes()), 3.2));
+    B.setText('ap', h < 12 ? 'AM' : 'PM');
+
+    // The sonar's big digits: the reading that matters in this mode.
+    let label = 'CLEAR', r = ['--:--', ''];
+    if (v.mode === 'live' && ag.cur) { label = ag.closing ? 'WRAP UP · TIME LEFT' : 'ON STATION · TIME LEFT'; r = clockOf(ag.left); }
+    else if (v.mode === 'live') { label = 'ON A CALL · OFF THE CHART'; r = clockOf(ag.callSince ? t - ag.callSince : 0); }
+    else if (ag.late) { label = 'OVERDUE AT WAYPOINT'; r = clockOf(t - S(ag.late)); }
+    else if (v.mode === 'soon') { label = 'TIME TO WAYPOINT'; r = clockOf(ag.until); }
+    else if (ag.nxt && sameDay(new Date(ag.nxt.start), now)) { label = 'CLEAR WATER FOR'; r = clockOf(ag.until); }
+    else if (v.mode === 'eod') { label = 'MOORED'; }
+    B.setText('rdLabel', label);
+    B.setHTML($('rdBig'), seven(r[0], v.mode === 'live' ? 9 : 11));
+    B.setText('rdUnit', r[1]);
+    $('rdBig').style.color = v.mode === 'soon' || (ag.cur && ag.closing) ? 'var(--amber)' : '';
+    // The arrival alarm repeats the countdown in the GPS unit.
+    B.setHTML($('soonBig'), v.mode === 'soon' ? seven(clockOf(ag.late ? t - S(ag.late) : ag.until)[0], 9) : '');
+
+    const c = renderChart(now, v);
+    if (c) {
+        B.setText('rngStamp', 'RANGE ' + hourLabel(c.h0) + '-' + hourLabel(c.h1));
+        const fid = $('fishid'), focus = ag.cur || ag.late || ag.nxt;
+        if (c.fx !== null && focus) { fid.style.display = ''; fid.style.left = Math.max(70, Math.min($('sonarLcd').clientWidth - 70, c.fx)).toFixed(0) + 'px'; fid.style.top = Math.max(60, c.fy).toFixed(0) + 'px'; B.setText('fishid', (focus.title || 'Untitled').toUpperCase()); }
+        else fid.style.display = 'none';
+    }
+    const left = v.today.filter(e => E(e) > t).length;
+    B.setText('logStamp', v.today.length + ' TARGETS · ' + left + ' AHEAD');
+    renderGauges(now, v);
+};
+B.start();
+</script>
+</body>
+</html>
