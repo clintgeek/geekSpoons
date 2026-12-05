@@ -2,7 +2,7 @@
 <html lang="en" data-board="arkansas">
 <head>
 <meta charset="UTF-8">
-<meta name="board" content="Arkansas|the natural state">
+<meta name="board" content="Arkansas|the natural state (v2)">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#081020">
@@ -31,6 +31,13 @@
    the Buffalo floats downstream as the track plays, a mockingbird lands on
    the point when the camera is on, the sky follows the clock and the
    weather line, and the fireflies come out after dark.
+   On the v2 system: B.stage (board-core.js) says whether you are free, about
+   to join, on a call or done for the day, and whether you actually joined.
+   The stars only run down for a meeting you are in; a clash or a meeting
+   you skipped shows as a cream ticket above the river; five minutes out a
+   large JOIN hangs under the diamond. The layout itself does not change
+   with the mode, because the poster would distort. No volume, output, SNAP
+   or REC.
    Red is the mic and urgent unread and nothing else.
    Markup, CSS and the drawing code live here; everything that talks to the
    Mac is in board-core.js. No blur, no CSS animation: the scene is redrawn
@@ -113,6 +120,23 @@ body.lost .scene svg.art { opacity: 0.4; }
 .focus .when { font-size: var(--small); font-weight: 700; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.66); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .focus .title { font-size: 3.3vh; font-weight: 700; line-height: 1.08; letter-spacing: 0.02em; text-transform: uppercase; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .focus .row { display: flex; align-items: center; gap: 0.8vw; min-height: 6.6vh; }
+.focus .who { font-size: 2vh; font-weight: 600; line-height: 1.2; color: rgba(255, 255, 255, 0.72); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.focus .who b { color: #fff; font-weight: 700; }
+.tags { display: flex; gap: 0.5vw; flex-wrap: wrap; }
+.tags:empty, .also:empty, .slot:empty { display: none; }
+.tag { padding: 0.2vh 0.6vw; font-size: var(--small); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: none; }
+.tag.warn { background: var(--gold); color: var(--blue); }
+.tag.soft { border: 1px solid rgba(255, 255, 255, 0.5); color: rgba(255, 255, 255, 0.8); }
+/* another meeting at the same time: a cream ticket above the river */
+.scene .also { position: absolute; left: 26.4%; right: 34%; bottom: 13%; display: flex; align-items: center; gap: 0.8vw; padding: 0.4vh 0.8vw; background: var(--cream); color: var(--blue); font-size: 2.1vh; font-weight: 600; border-radius: 0.5vh; }
+.also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .txt b { margin-right: 0.6vw; font-size: var(--small); letter-spacing: 0.1em; text-transform: uppercase; }
+.also .txt i { font-style: normal; font-weight: 700; }
+.scene .also:empty, .scene .slot:empty { display: none; }
+.scene .also .go { padding: 0.6vh 0.9vw 0.4vh; font-size: 1.9vh; background: var(--blue); color: #fff; }
+/* five minutes out: the big JOIN hangs under the diamond */
+.scene .slot { position: absolute; left: 39%; width: 25%; top: 73.5%; height: 13%; display: flex; }
+.scene .slot .go { flex: 1; font-size: 6vh; border: 0.5vh solid var(--blue); border-radius: 1vh; box-shadow: 0 0.6vh 0 rgba(0, 0, 0, 0.3); }
 #count { font-family: var(--slab); font-size: 5.2vh; line-height: 1; color: var(--gold); white-space: nowrap; }
 .scene.soon #count { color: #fff; }
 #joinSlot { margin-left: auto; display: flex; }
@@ -148,7 +172,7 @@ body.lost .scene svg.art { opacity: 0.4; }
 .call .x { flex: none; padding: 1.6vh 0.6vw; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: #5c6a8e; }
 
 /* ---- control deck: flag colours ---- */
-.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 19.53vw; gap: var(--gap); min-height: 0; }
+.controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--gap); min-height: 0; }
 .key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5vh; min-width: 0; overflow: hidden; color: #fff; background: linear-gradient(180deg, #143a8e 0%, var(--blue) 100%); border: 2px solid #2a55b4; border-radius: 1.3vh; box-shadow: 0 4px 0 #000; transition: transform 0.06s; }
 .key:active { transform: translateY(3px); }
 .key i { font-size: 6vh; color: var(--gold); }
@@ -265,8 +289,12 @@ body.lost .scene svg.art { opacity: 0.4; }
             <span class="label" id="state">&nbsp;</span>
             <span class="when" id="when"></span>
             <div class="title" id="title"></div>
+            <div class="who" id="who"></div>
+            <div class="tags" id="tags"></div>
             <div class="row"><span id="count"></span><span id="joinSlot"></span></div>
         </div>
+        <div class="also" id="aAlso"></div>
+        <div class="slot" id="joinBig"></div>
         <div class="ridges" id="ridges"></div>
         <div class="player">
             <div class="tt" id="plOpen"><i class="ph-bold ph-music-notes"></i><b id="track">—</b><span id="artist"></span></div>
@@ -285,18 +313,6 @@ body.lost .scene svg.art { opacity: 0.4; }
         <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
         <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
         <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
-        <div class="aux">
-            <div class="vol">
-                <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
-                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
-                <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
-            </div>
-            <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
-            <div class="duo">
-                <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
-                <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
-            </div>
-        </div>
     </footer>
 </div>
 
@@ -432,30 +448,40 @@ function renderBand(ag) {
     // In a meeting the stars go out as it runs. In the last 25 minutes before
     // the next one they are gold, one per minute left. Otherwise all 25 shine.
     let lit = N_BAND, gold = false;
-    if (ag.cur) lit = Math.max(0, Math.min(N_BAND, Math.ceil((1 - ag.frac) * N_BAND)));
-    else if (ag.nxt && ag.until <= N_BAND * 60e3) { lit = Math.max(1, Math.ceil(ag.until / 60e3)); gold = true; }
+    if (ag.cur) lit = Math.max(0, Math.min(N_BAND, Math.ceil(ag.frac * N_BAND))); // frac is the share still to run
+    else if (!ag.inCall && ag.nxt && ag.until <= N_BAND * 60e3) { lit = Math.max(1, Math.ceil(ag.until / 60e3)); gold = true; }
     const key = lit + (gold ? 'g' : 'w');
     if ($('band')._k === key) return;
     $('band')._k = key;
     bandStars.forEach((s, k) => s.setAttribute('class', 'band-star' + (k < lit ? (gold ? ' gold' : ' on') : '')));
 }
 
-function renderPoster(now, ag) {
-    const t = now.getTime(), cur = ag.cur, nxt = ag.nxt, focus = cur || nxt;
+function renderPoster(now, v) {
+    const ag = v.ag, t = now.getTime(), cur = ag.cur, nxt = ag.nxt, focus = cur || ag.late || nxt;
+    const adhoc = v.mode === 'live' && !cur;
     B.setText('clock', (now.getHours() % 12 || 12) + ':' + pad(now.getMinutes()));
 
     // Unread stars show the app's initial until there is a count to show.
     document.querySelectorAll('.star').forEach(s => { const n = s.querySelector('.c').textContent.trim(); if (s.getAttribute('data-n') !== n) s.setAttribute('data-n', n); });
 
-    const soon = !!nxt && ag.until <= 10 * 60e3;
-    cls(scene, 'soon', soon || ag.closing);
+    cls(scene, 'soon', v.mode === 'soon' || (cur && ag.closing));
     cls(scene, 'cam', $('cam').classList.contains('hot'));
-    B.setText('state', cur ? (ag.closing ? 'Wrapping up' : 'On the call') : nxt ? (soon ? 'Coming up' : 'Next up') : 'Gone to the river');
-    B.setText('when', focus ? when(new Date(focus.start), now) + ' – ' + B.tf(new Date(focus.end)) : '');
-    B.setText('title', focus ? (focus.title || 'Untitled') : 'Nothing on the books');
-    B.setText('count', cur ? B.countdown(ag.left) : nxt ? B.countdown(ag.until) : '');
-    // JOIN has its own slot, rebuilt only when joinability changes.
-    B.setHTML($('joinSlot'), B.joinable(focus, now) ? '<button class="go" data-join="' + esc(focus.joinURL) + '">JOIN</button>' : '');
+    // The crag: what you are in, late for, or waiting on.
+    B.setText('state', adhoc ? 'On a call' : cur ? (ag.closing ? 'Wrapping up' : 'On the call') : ag.late ? 'Started, not joined' :
+        v.mode === 'eod' ? 'Done for the day' : nxt ? (v.mode === 'soon' ? 'Coming up' : 'Next up') : 'Gone to the river');
+    B.setText('when', adhoc && nxt ? 'next ' + when(new Date(nxt.start), now) : focus ? when(new Date(focus.start), now) + ' – ' + B.tf(new Date(focus.end)) : '');
+    B.setText('title', adhoc ? 'Nothing scheduled' : focus ? (focus.title || 'Untitled') : 'Nothing on the books');
+    B.setHTML($('who'), adhoc ? '' : B.who(focus));
+    B.setHTML($('tags'), adhoc ? '' : B.tags(focus));
+    B.setText('count', adhoc ? B.countdown(ag.callSince ? t - ag.callSince : 0) : cur ? B.countdown(ag.left) :
+        ag.late ? B.countdown(t - new Date(ag.late.start).getTime()) : nxt ? B.countdown(ag.until) : '');
+    // JOIN: large under the diamond when it is time to go, small on the crag otherwise.
+    const big = v.mode === 'soon';
+    B.setHTML($('joinBig'), big ? B.joinBtn(focus, now) : '');
+    B.setHTML($('joinSlot'), !big && !adhoc && !(cur && t - new Date(cur.start).getTime() > 10 * 60e3) ? B.joinBtn(focus, now) : '');
+    // A clash, or a meeting on the calendar that you have not joined.
+    if (ag.skipped.length) B.also('aAlso', ag.skipped, now, 'On now, not joined');
+    else B.also('aAlso', cur || ag.late ? ag.curAlso : ag.nxtAlso, now);
 
     // Ridges: the soonest meeting sits on the nearest (lowest) ridge.
     const rest = ag.evs.filter(e => e !== focus && new Date(e.start).getTime() > t).slice(0, 3);
@@ -473,12 +499,12 @@ function renderPoster(now, ag) {
 }
 
 B.render = (now) => {
-    const ag = B.agenda(now);
+    const v = B.stage(now), ag = v.ag;
     renderLand(now);
     renderWeather();
     renderFlies(now);
     renderBand(ag);
-    renderPoster(now, ag);
+    renderPoster(now, v);
 };
 B.start();
 </script>

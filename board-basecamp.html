@@ -2,7 +2,7 @@
 <html lang="en" data-board="basecamp">
 <head>
 <meta charset="UTF-8">
-<meta name="board" content="Basecamp|lakeside camp, park poster">
+<meta name="board" content="Basecamp|lakeside camp, park poster (v2)">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0d1813">
@@ -28,6 +28,12 @@
        minutes, pulled under at start time
    A routed trail sign in the scene carries the clock, the meeting in focus
    and its countdown, so nothing has to be read off the picture.
+   On the v2 system: B.stage (board-core.js) says whether you are free, about
+   to join, on a call or done, and whether you actually joined. The boat only
+   leaves the dock for a call you are on; the bobber goes under for a
+   meeting that started without you; a clash hangs a canvas tag under the
+   sign. On a call the three keys double in height and the scene crops. No
+   volume, output, SNAP or REC.
    Red is the mic and urgent unread and nothing else (the bobber is orange).
    Markup, CSS and the drawing code live here; everything that talks to the
    Mac is in board-core.js. No blur and no CSS animation: the scene moves once
@@ -53,8 +59,11 @@
     --body: 'Cabin', 'Avenir Next', 'Helvetica Neue', sans-serif;
     --small: max(11px, 1.15vw);
     --gap: 12px;
+    --ctl: 15vh;
     --plank: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0, rgba(0, 0, 0, 0.1) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 7px), linear-gradient(180deg, var(--wood) 0%, var(--wood-lo) 100%);
 }
+body[data-mode="live"] { --ctl: 30vh; }
+body[data-mode="eod"] { --ctl: 12vh; }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); }
 body { color: var(--cream); font-family: var(--body); font-weight: 500; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
@@ -80,7 +89,7 @@ body.lost .link .dot { background: none; border: 1px solid var(--org); }
 body.live .frame { opacity: 1; }
 
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 25vw; gap: 1.6vw; min-height: 0; min-width: 0; }
-.left { display: grid; grid-template-rows: minmax(0, 1fr) 24vh; gap: var(--gap); min-height: 0; min-width: 0; }
+.left { display: grid; grid-template-rows: minmax(0, 1fr) var(--ctl); gap: var(--gap); min-height: 0; min-width: 0; }
 
 /* ---- the scene ---- */
 .scene { position: relative; min-height: 0; min-width: 0; overflow: hidden; border: 3px solid var(--cream); border-radius: 1.4vh; background: #1c2a4a; }
@@ -118,8 +127,8 @@ body.lost .scene svg { opacity: 0.45; }
 
 /* the trail sign: clock, meeting in focus, countdown */
 .post { position: absolute; z-index: 1; top: 3vh; bottom: 12%; width: 1.2vw; background: linear-gradient(90deg, #4a2f1b 0%, #2a190e 100%); }
-.post.a { left: 6vw; } .post.b { left: 28.4vw; }
-.sign { position: absolute; z-index: 2; top: 2.2vh; left: 2vw; width: 32vw; display: grid; gap: 0.9vh; }
+.post.a { left: 6vw; } .post.b { left: 33.4vw; }
+.sign { position: absolute; z-index: 2; top: 2.2vh; left: 2vw; width: 37vw; display: grid; gap: 0.9vh; }
 .plank { min-width: 0; padding: 0.7vh 1.2vw 0.6vh; border: 1px solid var(--wood-edge); border-radius: 0.7vh; background: var(--plank); box-shadow: 0 0.5vh 0 rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 230, 190, 0.18); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
 .plank.time { display: flex; align-items: baseline; gap: 0.7vw; }
 #clock { font-family: var(--slab); font-size: 10.4vh; font-weight: 800; line-height: 0.92; letter-spacing: 0.01em; }
@@ -135,6 +144,21 @@ body.live #camp { background: var(--red); border-color: var(--red); color: #fff;
 #joinSlot { margin-left: auto; display: flex; }
 .go { padding: 1.3vh 1.8vw 1.1vh; background: var(--cream); color: #2a190e; font-family: var(--slab); font-size: 3.2vh; font-weight: 800; letter-spacing: 0.14em; line-height: 1; border-radius: 0.6vh; box-shadow: 0 0.4vh 0 rgba(0, 0, 0, 0.4); text-shadow: none; }
 .go:active { transform: translateY(0.3vh); box-shadow: none; }
+.plank.focus .who { font-size: 2.2vh; font-weight: 500; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
+.plank.focus .who b { color: var(--cream); font-weight: 700; }
+.tags { display: flex; gap: 0.5vw; }
+.tags:empty, .also:empty { display: none; }
+.tag { padding: 0.2vh 0.6vw; font-size: var(--small); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; border-radius: 0.4vh; text-shadow: none; }
+.tag.warn { background: var(--sun); color: #2a190e; }
+.tag.soft { border: 1px solid rgba(242, 230, 200, 0.5); color: var(--dim); }
+/* another meeting at the same time: a canvas tag hung under the sign */
+.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.5vh 0.9vw; background: #e2cfa2; color: #2a190e; border: 1px dashed #8a6f3e; border-radius: 0.6vh; font-size: 2.1vh; font-weight: 500; }
+.also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .txt b { margin-right: 0.6vw; font-size: var(--small); letter-spacing: 0.1em; text-transform: uppercase; color: #7a4a14; }
+.also .txt i { font-style: normal; font-weight: 700; }
+.also .go { padding: 0.7vh 1vw 0.5vh; font-size: 2vh; background: var(--green); color: var(--cream); box-shadow: none; }
+/* time to go: JOIN takes the row */
+body[data-mode="soon"] .plank.focus .go { padding: 1.6vh 3vw 1.4vh; font-size: 4.4vh; background: var(--sun); }
 .legend { position: absolute; z-index: 2; right: 1.2vw; top: 1.4vh; font-family: var(--slab); font-size: var(--small); font-weight: 800; letter-spacing: 0.3em; color: rgba(255, 255, 255, 0.7); text-transform: uppercase; }
 
 /* incoming call (board-core.js): a banner across the top of the scene */
@@ -147,7 +171,7 @@ body.live #camp { background: var(--red); border-color: var(--red); color: #fff;
 .call .x { flex: none; padding: 1.6vh 0.6vw; font-size: 12px; font-weight: 700; letter-spacing: 0.18em; color: #6b5a3c; }
 
 /* ---- right column: trail markers, tackle box, radio, audio ---- */
-.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr) 24vh; gap: 1.4vh; min-height: 0; min-width: 0; }
+.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 1.4vh; min-height: 0; min-width: 0; }
 .trail { display: grid; gap: 0.7vh; min-width: 0; }
 .arrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.8vw; height: 4.5vh; padding: 0 2vw 0 0.9vw; background: var(--plank); -webkit-clip-path: polygon(0 0, 93% 0, 100% 50%, 93% 100%, 0 100%); clip-path: polygon(0 0, 93% 0, 100% 50%, 93% 100%, 0 100%); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); min-width: 0; }
 .arrow b { font-family: var(--slab); font-size: 2.7vh; font-weight: 800; color: var(--sun); white-space: nowrap; }
@@ -189,10 +213,15 @@ body.live #camp { background: var(--red); border-color: var(--red); color: #fff;
 
 /* ---- control deck: carved signs and a canvas patch ---- */
 .controls { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: var(--gap); min-height: 0; }
-.key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5vh; min-width: 0; overflow: hidden; color: var(--cream); background: var(--plank); border: 2px solid var(--wood-edge); border-radius: 1.3vh; box-shadow: inset 0 1px 0 rgba(255, 230, 190, 0.2), 0 4px 0 #000; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); transition: transform 0.06s; }
+.key { display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; color: var(--cream); background: var(--plank); border: 2px solid var(--wood-edge); border-radius: 1.3vh; box-shadow: inset 0 1px 0 rgba(255, 230, 190, 0.2), 0 4px 0 #000; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); transition: transform 0.06s; }
 .key:active { transform: translateY(3px); }
-.key i { font-size: 6vh; color: var(--sun); text-shadow: none; }
-.key .name { font-family: var(--slab); font-size: 4.6vh; font-weight: 800; letter-spacing: 0.04em; line-height: 1; white-space: nowrap; }
+.key i { font-size: 5.4vh; color: var(--sun); text-shadow: none; }
+.key .txt { display: flex; flex-direction: column; gap: 0.4vh; min-width: 0; text-align: left; }
+body[data-mode="live"] .key { flex-direction: column; gap: 1vh; }
+body[data-mode="live"] .key i { font-size: 9vh; }
+body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
+body[data-mode="live"] .key .name { font-size: 4.2vh; }
+.key .name { font-family: var(--slab); font-size: 3.9vh; font-weight: 800; letter-spacing: 0.04em; line-height: 1; white-space: nowrap; }
 .key .hint { font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--sun); text-transform: uppercase; white-space: nowrap; }
 /* muted is the forest-green sign */
 #mic.safe { background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0, rgba(0, 0, 0, 0.1) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 7px), linear-gradient(180deg, #2f6a47 0%, #1f4a31 100%); border-color: #12301f; }
@@ -332,15 +361,17 @@ body.live #camp { background: var(--red); border-color: var(--red); color: #fff;
                 <div class="plank focus">
                     <div class="top"><span class="label" id="state">TRAIL</span><span class="when" id="when"></span></div>
                     <div class="title" id="title">&nbsp;</div>
-                    <div class="row"><span id="count"></span><span id="joinSlot"></span></div>
+                    <div class="who" id="who"></div>
+                    <div class="row"><span id="count"></span><span class="tags" id="tags"></span><span id="joinSlot"></span></div>
                 </div>
+                <div class="also" id="sAlso2"></div>
             </div>
         </section>
 
         <footer class="controls">
-            <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
-            <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
-            <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
+            <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+            <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
+            <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
         </footer>
         </div>
 
@@ -365,23 +396,9 @@ body.live #camp { background: var(--red); border-color: var(--red); color: #fff;
                     <div class="tt"><b id="track">—</b><span id="artist"></span><div class="trk"><div class="fill" id="fill"></div></div></div>
                 </div>
                 <div class="transport">
-                    <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
                     <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
                     <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
                     <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
-                    <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
-                </div>
-            </div>
-            <div class="aux">
-                <div class="vol">
-                    <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
-                    <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
-                    <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
-                </div>
-                <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
-                <div class="duo">
-                    <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
-                    <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
                 </div>
             </div>
         </aside>
@@ -480,22 +497,26 @@ setInterval(() => {
 
 // ---------------------------------------------------------------- boat, bobber, sign
 const DOCK_X = 394, FAR_X = 112;
-function renderScene(now, ag) {
-    const t = now.getTime(), cur = ag.cur, nxt = ag.nxt, focus = cur || nxt;
+function renderScene(now, v) {
+    const ag = v.ag, t = now.getTime(), cur = ag.cur, nxt = ag.nxt, focus = cur || ag.late || nxt;
+    const adhoc = v.mode === 'live' && !cur;
 
-    // The boat rows in from the far side as the meeting runs.
-    const boat = $('boat'), f = cur ? Math.max(0, Math.min(1, ag.frac)) : 1;
+    // The boat: moored when you are free, rowing in from the far side as a
+    // meeting you joined runs, and sitting out on the lake for a call that
+    // is not on the calendar. A meeting you skipped leaves it at the dock.
+    const boat = $('boat'), f = adhoc ? 0.45 : cur ? Math.max(0, Math.min(1, 1 - ag.frac)) : 1;
     boat.setAttribute('transform', 'translate(' + (FAR_X + (DOCK_X - FAR_X) * f).toFixed(1) + ' ' + (250 + 36 * f * f).toFixed(1) + ')');
-    cls(boat, 'under-way', cur);
+    cls(boat, 'under-way', cur || adhoc);
 
-    // The bobber: still, twitching inside ten minutes, under at start time.
-    const soon = !!nxt && ag.until <= 10 * 60e3;
-    const bite = (!!nxt && ag.until <= 60e3) || (!!cur && t - new Date(cur.start).getTime() < 120e3);
+    // The bobber: still when free, twitching five minutes out, and under
+    // when a meeting has started and you are not in it yet.
+    const soon = v.mode === 'soon' && !ag.late;
+    const bite = !!ag.late || (!!nxt && ag.until <= 60e3 && !cur);
     const bob = $('bob'), dip = soon && !bite && now.getSeconds() % 2 === 1;
     cls(bob, 'under', bite);
     cls(bob, 'twitch', dip);
     cls(scene, 'bite', bite);
-    cls(scene, 'soon', soon || ag.closing);
+    cls(scene, 'soon', v.mode === 'soon' || (cur && ag.closing));
     $('float').setAttribute('transform', dip ? 'translate(0 2.5)' : '');
     $('fline').setAttribute('x1', bite ? 314 : 320);
     $('fline').setAttribute('y1', bite ? 280 : 262);
@@ -506,12 +527,19 @@ function renderScene(now, ag) {
     B.setText('clock', (h % 12 || 12) + ':' + pad(now.getMinutes()));
     B.setText('ap', h < 12 ? 'AM' : 'PM');
     B.setText('camp', document.body.classList.contains('live') ? 'ON AIR' : 'FIRE BANKED');
-    B.setText('state', cur ? (ag.closing ? 'HEAD FOR SHORE' : 'ON THE WATER') : nxt ? (bite ? 'FISH ON' : soon ? 'GETTING A NIBBLE' : 'NEXT CAST') : 'GONE FISHING');
-    B.setText('when', focus ? when(new Date(focus.start), now) + ' – ' + B.tf(new Date(focus.end)) : '');
-    B.setText('title', focus ? (focus.title || 'Untitled') : 'Nothing on the line');
-    B.setText('count', cur ? B.countdown(ag.left) : nxt ? B.countdown(ag.until) : '');
+    B.setText('state', adhoc ? 'OUT ON THE LAKE' : cur ? (ag.closing ? 'HEAD FOR SHORE' : 'ON THE WATER') : ag.late ? 'FISH ON' :
+        v.mode === 'eod' ? 'BACK AT CAMP' : nxt ? (soon ? 'GETTING A NIBBLE' : 'NEXT CAST') : 'GONE FISHING');
+    B.setText('when', adhoc ? '' : focus ? when(new Date(focus.start), now) + ' – ' + B.tf(new Date(focus.end)) : '');
+    B.setText('title', adhoc ? 'Nothing scheduled' : focus ? (focus.title || 'Untitled') : 'Nothing on the line');
+    B.setHTML($('who'), adhoc ? '' : B.who(focus));
+    B.setHTML($('tags'), adhoc || v.mode === 'soon' ? '' : B.tags(focus));
+    B.setText('count', adhoc ? B.countdown(ag.callSince ? t - ag.callSince : 0) : cur ? B.countdown(ag.left) :
+        ag.late ? B.countdown(t - new Date(ag.late.start).getTime()) : nxt ? (v.mode === 'soon' ? B.countdown(ag.until) : B.spanText(ag.until)) : '');
     // JOIN has its own slot, rebuilt only when joinability changes.
-    B.setHTML($('joinSlot'), B.joinable(focus, now) ? '<button class="go" data-join="' + esc(focus.joinURL) + '">JOIN</button>' : '');
+    B.setHTML($('joinSlot'), adhoc || (cur && t - new Date(cur.start).getTime() > 10 * 60e3) ? '' : B.joinBtn(focus, now));
+    // A clash, or a meeting on the calendar that you have not joined.
+    if (ag.skipped.length) B.also('sAlso2', ag.skipped, now, 'On now, not joined');
+    else B.also('sAlso2', cur || ag.late ? ag.curAlso : ag.nxtAlso, now);
 
     // Trail markers: what comes after the meeting in focus.
     const rest = ag.evs.filter(e => e !== focus && new Date(e.start).getTime() > t).slice(0, 3);
@@ -523,7 +551,7 @@ function renderScene(now, ag) {
 B.render = (now) => {
     renderSky(now);
     renderWeather();
-    renderScene(now, B.agenda(now));
+    renderScene(now, B.stage(now));
 };
 B.start();
 </script>

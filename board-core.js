@@ -523,6 +523,9 @@ window.Board = (function () {
     };
     const rowsHTML = (evs, now) => evs.map(e => '<div class="row"><b>' + esc(dayTime(e, now)) + '</b><span>' + esc(e.title || 'Untitled') + '</span><em>' + (e.tentative ? 'not accepted' : e.people && e.people.count > 1 ? e.people.count + ' people' : '') + '</em></div>').join('');
 
+    // For designs that lay out their own stage: the same pieces B.stage uses.
+    B.tags = tags; B.joinBtn = joinBtn; B.also = also;
+
     function stageFree(now, ag, today) {
         const nxt = ag.nxt, t = now.getTime();
         if (nxt && sameDay(new Date(nxt.start), now)) {
