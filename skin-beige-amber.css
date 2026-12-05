@@ -1,9 +1,0 @@
-/* skin: Amber | amber phosphor tube */
-/* The other tube these terminals shipped with. Only the phosphor changes. */
-:root {
-    --ph: #ffb62e;
-    --ph-dim: #a8701a;
-    --ph-faint: #4a3000;
-    --scr: #140c02;
-}
-.tube { background: radial-gradient(ellipse 85% 85% at 50% 45%, #2a1a06 0%, var(--scr) 80%); text-shadow: 0 0 0.35em rgba(255, 182, 46, 0.4); }
