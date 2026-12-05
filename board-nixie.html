@@ -15,23 +15,25 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
 <style>
 /* GeekSpoons board: Nixie, on the v2 system.
-   A handmade nixie-tube clock in a dark room: six glass tubes on a walnut
-   plinth, an engraved brass plate under them, indicator lamps for the
-   unread counts and a little wireless set.
-   A nixie clock has one display and switches what it shows, so that is how
-   this one reacts. The six big tubes are the main register and the four
-   small tubes in the plate are the second:
+   A restored nixie-tube instrument in a dark room. Three areas:
+     the clock      six glass tubes on a walnut plinth, a second register of
+                    four small tubes beside them, and a row of neon lamps
+                    saying what the big tubes are showing
+     the schedule   an engraved brass plate: the day's figures, a timeline of
+                    the day, the meeting in focus and what follows
+     the side       communications, the wireless set and the weather
+   The tubes are one display that switches what it shows:
      free  big: the time            small: how long you are free
      soon  big: counting down       small: the time
      live  big: time left           small: the time
      eod   big: the time            small: tomorrow's first meeting
-   Neon indicator lamps on the plinth say which it is. body[data-mode] comes
-   from B.stage (board-core.js), which also fills the brass plate.
+   This file is presentation only. Which mode it is, whether you joined, the
+   meeting in focus, the day's figures and the timeline all come from
+   B.stage in board-core.js.
    Orange is the tube glow and means "lit". Red is the microphone and an
-   urgent unread and nothing else: mic live turns the top bar into a red ON
-   AIR sign and the trim and frame red.
-   No blur filters, no continuous animation: the glow is text-shadow on the
-   lit digits, the glass is static gradients. No volume, output, SNAP or REC.
+   urgent unread and nothing else. Push to talk lights amber while held.
+   Nothing moves unless something changed: a digit dips as it changes, a lamp
+   fades as it lights. No volume, output, SNAP or REC.
    Sizes are in vw / vh: the Fire lays the page out at 961x601. */
 :root {
     --bg: #060403;
@@ -48,48 +50,49 @@
     --ink: #1a1008;
     --ink2: #3a2710;
     --cream: #efe3cc;
-    --dim: #9c8a70;
+    --dim: #a8967a;
     --faint: #5c4b3a;
     --tube: #ff7a1a;
     --tube-hot: #ffe0b4;
     --tube-dim: rgba(255, 122, 26, 0.16);
-    --ghost: rgba(230, 200, 175, 0.075);
+    --amber: #ffb23e;
+    --ghost: rgba(230, 200, 175, 0.07);
     --red: #ff2a2a;
-    --glow: 0 0 2px #ff9a3c, 0 0 0.07em rgba(255, 110, 10, 0.95), 0 0 0.3em rgba(255, 70, 0, 0.5);
+    /* a tighter glow than before: enough to read as lit, not enough to tire */
+    --glow: 0 0 1px #ff9a3c, 0 0 0.05em rgba(255, 110, 10, 0.85), 0 0 0.2em rgba(255, 70, 0, 0.36);
     --num: 'Nixie One', 'Quicksand', 'Avenir Next', 'Helvetica Neue', sans-serif;
     --eng: 'Cinzel', 'Copperplate', 'Trajan Pro', Georgia, serif;
     --serif: 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
+    --small: max(11px, 1.15vw);
     --gap: 12px;
     --ctl: 15vh;
-    --th: 32vh;      /* big tube height */
-    --tw: 9.4vw;     /* big tube width */
-    --plate: 24vh;
+    --th: 21vh;      /* big tube height */
+    --tw: 6vw;       /* big tube width */
+    --r: 1.2vh;
 }
 body { --trim: var(--brass-dim); }
 body.live { --trim: var(--red); }
-body[data-mode="live"] { --ctl: 30vh; --th: 23vh; --tw: 7.4vw; --plate: 19vh; }
+body[data-mode="live"] { --ctl: 30vh; --th: 16vh; --tw: 5vw; }
 body[data-mode="eod"] { --ctl: 12vh; }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); }
 body { color: var(--cream); font-family: var(--serif); font-weight: 600; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.label { font-family: var(--eng); font-size: 11px; font-weight: 700; letter-spacing: 0.18em; color: var(--brass); text-transform: uppercase; white-space: nowrap; }
+.label { font-family: var(--eng); font-size: var(--small); font-weight: 700; letter-spacing: 0.18em; color: var(--brass); text-transform: uppercase; white-space: nowrap; }
 
-.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr); gap: var(--gap); }
+.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) var(--ctl); gap: var(--gap); }
 
 /* ---- top bar: the mic-live state turns it into a red ON AIR sign ---- */
 .bar { display: flex; align-items: center; gap: 1.6vw; margin: 0 -14px; padding: 0 14px; font-family: var(--eng); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; border-bottom: 1px solid var(--line); background: #0b0705; white-space: nowrap; min-width: 0; }
-.bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bar .mark { flex: none; align-self: stretch; display: flex; align-items: center; color: var(--brass); font-weight: 700; letter-spacing: 0.22em; cursor: pointer; }
 .bar .mark::after { content: '\25BE'; margin-left: 6px; opacity: 0.6; }
-.bar #wx { color: var(--cream); }
 .bar .spacer { flex: 1; }
 .bar .air { flex: none; display: flex; align-items: center; gap: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 3px; color: var(--faint); font-weight: 700; letter-spacing: 0.3em; }
 .bar .air .lamp { width: 9px; height: 9px; border-radius: 50%; background: #3a1d17; }
 .link { flex: none; display: flex; align-items: center; gap: 8px; }
 .link .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tube); box-shadow: 0 0 4px rgba(255, 122, 26, 0.7); }
 body.live .bar { background: var(--red); border-bottom-color: var(--red); color: rgba(255, 255, 255, 0.85); }
-body.live .bar .mark, body.live .bar #wx { color: #fff; }
+body.live .bar .mark { color: #fff; }
 body.live .bar .air { background: #fff; border-color: #fff; color: var(--red); }
 body.live .bar .air .lamp { background: var(--red); }
 body.lost .link { color: var(--cream); }
@@ -98,74 +101,109 @@ body.lost .tube .d { color: #8a4a20; text-shadow: none; }
 .frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 4px var(--red); opacity: 0; transition: opacity 0.12s; }
 body.live .frame { opacity: 1; }
 
-.main { display: grid; grid-template-columns: minmax(0, 1fr) 23vw; gap: 1.6vw; min-height: 0; }
-.left { display: grid; grid-template-rows: minmax(0, 1fr) var(--ctl); gap: var(--gap); min-height: 0; min-width: 0; }
-.cabinet { display: grid; grid-template-rows: minmax(0, 1fr) auto var(--plate); min-height: 0; min-width: 0; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 25vw; gap: var(--gap); min-height: 0; min-width: 0; }
+.left { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--gap); min-height: 0; min-width: 0; }
 
-/* ---- the tubes ---- */
-.tubes { display: flex; align-items: flex-end; justify-content: center; gap: 0.8vw; min-height: 0; min-width: 0; overflow: hidden;
-    background: radial-gradient(ellipse 62% 80% at 50% 70%, rgba(255, 100, 20, 0.14) 0%, rgba(255, 90, 10, 0) 72%); }
-.pair { display: flex; gap: 0.45vw; }
-.tube { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: var(--tw); height: var(--th); overflow: hidden; border: 1px solid rgba(255, 240, 220, 0.5); border-bottom: 0; border-radius: calc(var(--tw) / 2) calc(var(--tw) / 2) 0.6vw 0.6vw / calc(var(--th) * 0.19) calc(var(--th) * 0.19) 0.6vh 0.6vh;
+/* ---- the clock: tubes, the second register, and the plinth they stand on ---- */
+.clock { min-width: 0; }
+.tubes { display: flex; align-items: flex-end; justify-content: space-between; gap: 1vw; padding: 0.8vh 1.2vw 0; min-width: 0; overflow: hidden;
+    background: radial-gradient(ellipse 50% 90% at 36% 80%, rgba(255, 100, 20, 0.1) 0%, rgba(255, 90, 10, 0) 72%); }
+.bank { display: flex; align-items: flex-end; gap: 0.6vw; }
+.pair { display: flex; gap: 0.35vw; }
+.tube { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: var(--tw); height: var(--th); overflow: hidden; border: 1px solid rgba(255, 240, 220, 0.52); border-bottom: 0; border-radius: calc(var(--tw) / 2) calc(var(--tw) / 2) 0.5vw 0.5vw / calc(var(--th) * 0.2) calc(var(--th) * 0.2) 0.5vh 0.5vh;
     background:
-        radial-gradient(ellipse 34% 7% at 50% 5%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 100%),
-        linear-gradient(90deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.28) 7%, rgba(255, 255, 255, 0.02) 17%, rgba(255, 255, 255, 0) 84%, rgba(255, 255, 255, 0.13) 94%, rgba(255, 255, 255, 0) 100%),
-        radial-gradient(ellipse 72% 46% at 50% 44%, rgba(255, 110, 20, 0.22) 0%, rgba(255, 90, 10, 0) 100%),
+        /* the highlight on the dome, and the getter flash behind it */
+        radial-gradient(ellipse 34% 6% at 50% 5%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 100%),
+        radial-gradient(ellipse 44% 10% at 50% 2%, rgba(150, 150, 165, 0.4) 0%, rgba(150, 150, 165, 0) 100%),
+        /* reflections down each side of the glass */
+        linear-gradient(90deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.26) 7%, rgba(255, 255, 255, 0.02) 17%, rgba(255, 255, 255, 0) 84%, rgba(255, 255, 255, 0.12) 94%, rgba(255, 255, 255, 0) 100%),
+        /* the two support rods the cathodes hang on */
+        linear-gradient(90deg, rgba(0, 0, 0, 0) 19%, rgba(210, 190, 165, 0.22) 19%, rgba(210, 190, 165, 0.22) 20.5%, rgba(0, 0, 0, 0) 20.5%, rgba(0, 0, 0, 0) 79.5%, rgba(210, 190, 165, 0.22) 79.5%, rgba(210, 190, 165, 0.22) 81%, rgba(0, 0, 0, 0) 81%),
+        radial-gradient(ellipse 72% 46% at 50% 46%, rgba(255, 110, 20, 0.17) 0%, rgba(255, 90, 10, 0) 100%),
         linear-gradient(180deg, #0a0605 0%, #120a07 100%);
-    /* black socket with a brass ring */
-    box-shadow: inset 0 calc(var(--th) * -0.1) 0 #0b0806, inset 0 calc(var(--th) * -0.115) 0 var(--brass-hi), inset 0 calc(var(--th) * -0.122) 0 #4a3716; }
+    /* the socket: black phenolic with a brass ring */
+    box-shadow: inset 0 calc(var(--th) * -0.11) 0 #0b0806, inset 0 calc(var(--th) * -0.128) 0 var(--brass-hi), inset 0 calc(var(--th) * -0.136) 0 #4a3716; }
 /* a tube with nothing lit has no glow in the glass */
 .tube.dark, body.lost .tube { background:
-        radial-gradient(ellipse 34% 7% at 50% 5%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 100%),
-        linear-gradient(90deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.28) 7%, rgba(255, 255, 255, 0.02) 17%, rgba(255, 255, 255, 0) 84%, rgba(255, 255, 255, 0.13) 94%, rgba(255, 255, 255, 0) 100%),
+        radial-gradient(ellipse 34% 6% at 50% 5%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 100%),
+        radial-gradient(ellipse 44% 10% at 50% 2%, rgba(150, 150, 165, 0.4) 0%, rgba(150, 150, 165, 0) 100%),
+        linear-gradient(90deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.26) 7%, rgba(255, 255, 255, 0.02) 17%, rgba(255, 255, 255, 0) 84%, rgba(255, 255, 255, 0.12) 94%, rgba(255, 255, 255, 0) 100%),
+        linear-gradient(90deg, rgba(0, 0, 0, 0) 19%, rgba(210, 190, 165, 0.22) 19%, rgba(210, 190, 165, 0.22) 20.5%, rgba(0, 0, 0, 0) 20.5%, rgba(0, 0, 0, 0) 79.5%, rgba(210, 190, 165, 0.22) 79.5%, rgba(210, 190, 165, 0.22) 81%, rgba(0, 0, 0, 0) 81%),
         linear-gradient(180deg, #0a0605 0%, #120a07 100%); }
-/* the anode mesh in front of the cathodes: two faint diagonal hatches */
-.tube::after { content: ''; position: absolute; top: 12%; right: 9%; bottom: 15%; left: 9%; pointer-events: none;
+/* the anode mesh in front of the cathodes, and the mica spacer above them */
+.tube::after { content: ''; position: absolute; top: 14%; right: 12%; bottom: 17%; left: 12%; pointer-events: none; border-top: 1px solid rgba(225, 205, 180, 0.3);
     background:
-        repeating-linear-gradient(60deg, rgba(255, 220, 180, 0.07) 0, rgba(255, 220, 180, 0.07) 1px, transparent 1px, transparent 6px),
-        repeating-linear-gradient(-60deg, rgba(255, 220, 180, 0.07) 0, rgba(255, 220, 180, 0.07) 1px, transparent 1px, transparent 6px); }
+        repeating-linear-gradient(60deg, rgba(255, 220, 180, 0.07) 0, rgba(255, 220, 180, 0.07) 1px, transparent 1px, transparent 5px),
+        repeating-linear-gradient(-60deg, rgba(255, 220, 180, 0.07) 0, rgba(255, 220, 180, 0.07) 1px, transparent 1px, transparent 5px); }
 /* all ten cathodes stacked front to back; the lit numeral sits on top */
-.stack { display: grid; margin-top: calc(var(--th) * -0.1); font-family: var(--num); font-size: min(calc(var(--th) * 0.8), calc(var(--tw) * 1.74)); line-height: 1; transform: scaleX(0.82); }
+.stack { display: grid; margin-top: calc(var(--th) * -0.1); font-family: var(--num); font-size: min(calc(var(--th) * 0.78), calc(var(--tw) * 1.74)); line-height: 1; transform: scaleX(0.82); }
 .stack > span { grid-area: 1 / 1; text-align: center; }
 .stack .g { color: var(--ghost); }
-.d { color: var(--tube-hot); text-shadow: var(--glow); }
-.colon { align-self: center; display: flex; flex-direction: column; gap: calc(var(--th) * 0.16); padding: 0 0.3vw; }
-.colon i { width: 0.9vw; height: 0.9vw; border-radius: 50%; background: var(--tube); box-shadow: 0 0 0.6vw rgba(255, 110, 20, 0.8); }
-.ampm { align-self: center; display: flex; flex-direction: column; gap: 1.6vh; margin-left: 0.4vw; font-family: var(--eng); font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--faint); }
-.ampm span { display: flex; flex-direction: column; align-items: center; gap: 0.6vh; }
-.ampm i, .ind i { width: 1.4vw; height: 1.4vw; border-radius: 50%; border: 1px solid var(--line); background: radial-gradient(circle at 35% 35%, #3a2a1e 0%, #1a110b 70%); }
+.d { color: var(--tube-hot); text-shadow: var(--glow); transition: opacity 0.2s ease-out; }
+/* a digit dips for a moment as it changes */
+.d.chg { opacity: 0.4; transition: none; }
+/* no two tubes burn quite alike */
+.bank .pair:nth-of-type(1) .tube:nth-child(2) .d, .bank .pair:nth-of-type(3) .tube:nth-child(1) .d { opacity: 0.93; }
+.bank .pair:nth-of-type(2) .tube:nth-child(1) .d { opacity: 0.96; }
+.colon { align-self: center; display: flex; flex-direction: column; gap: calc(var(--th) * 0.16); padding: 0 0.15vw; }
+.colon i { width: 0.7vw; height: 0.7vw; border-radius: 50%; background: var(--tube); box-shadow: 0 0 0.4vw rgba(255, 110, 20, 0.7); }
+.ampm { align-self: center; display: flex; flex-direction: column; gap: 1.2vh; margin-left: 0.3vw; font-family: var(--eng); font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--faint); }
+.ampm span { display: flex; flex-direction: column; align-items: center; gap: 0.5vh; }
+.ampm i, .ind i, .stat i { flex: none; width: 1.2vw; height: 1.2vw; border-radius: 50%; border: 1px solid var(--line); background: radial-gradient(circle at 35% 35%, #3a2a1e 0%, #1a110b 70%); transition: box-shadow 0.3s, background-color 0.3s; }
 .ampm .on { color: var(--brass-hi); }
-.ampm .on i, .ind.on i { background: radial-gradient(circle at 35% 35%, #ffe2c0 0%, var(--tube) 55%, #a8420a 100%); border-color: var(--tube-hot); box-shadow: 0 0 0.8vw rgba(255, 110, 20, 0.8); }
+.ampm .on i, .ind.on i { background: radial-gradient(circle at 35% 35%, #ffe2c0 0%, var(--tube) 55%, #a8420a 100%); border-color: var(--tube-hot); box-shadow: 0 0 0.7vw rgba(255, 110, 20, 0.8); }
 .ampm.off { visibility: hidden; }
-body.glitch .tube .d { opacity: 0.35; }
+/* the second register */
+.second { display: flex; flex-direction: column; align-items: center; gap: 0.5vh; padding-bottom: 0.4vh; --th: calc(15vh - 2.4vh); --tw: 3.7vw; }
+body[data-mode="live"] .second { --th: 10.6vh; --tw: 3.3vw; }
+.second .mini { display: flex; gap: 0.9vw; }
+.second .grp { display: flex; flex-direction: column; align-items: center; gap: 0.3vh; }
+.second .unit { height: 12px; font-family: var(--eng); font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: var(--brass); }
 
-/* ---- the plinth: walnut, with a neon lamp for each thing the tubes can show ---- */
-.plinth { display: flex; align-items: center; justify-content: center; gap: 2.2vw; height: 5.6vh; margin-bottom: 1.2vh; padding: 0 1.4vw; border-radius: 0.5vh 0.5vh 0.9vh 0.9vh;
+/* the plinth: walnut, with a neon lamp for each thing the big tubes can show */
+.plinth { display: flex; align-items: center; justify-content: space-between; gap: 1vw; height: 5.2vh; padding: 0 1.6vw; border-radius: 0.4vh 0.4vh 0.9vh 0.9vh;
     background:
-        radial-gradient(ellipse 50% 120% at 50% 0%, rgba(255, 120, 30, 0.3) 0%, rgba(255, 90, 10, 0) 100%),
+        radial-gradient(ellipse 40% 120% at 36% 0%, rgba(255, 120, 30, 0.26) 0%, rgba(255, 90, 10, 0) 100%),
         repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0, rgba(0, 0, 0, 0.1) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 9px),
         linear-gradient(180deg, var(--wood-hi) 0%, var(--wood) 30%, var(--wood-lo) 100%);
     box-shadow: inset 0 1px 0 rgba(255, 220, 170, 0.35), inset 0 0 0 1px var(--trim); }
-.ind { display: flex; align-items: center; gap: 0.6vw; font-family: var(--eng); font-size: var(--small, 11px); font-size: max(11px, 1.15vw); font-weight: 700; letter-spacing: 0.16em; color: var(--faint); white-space: nowrap; }
-.ind.on { color: var(--brass-hi); }
+.ind { display: flex; align-items: center; gap: 0.6vw; font-family: var(--eng); font-size: var(--small); font-weight: 700; letter-spacing: 0.14em; color: #6b5a44; white-space: nowrap; transition: color 0.3s; }
+.ind.on { color: var(--cream); text-shadow: 0 0 0.5em rgba(255, 130, 40, 0.55); }
 
-/* ---- the brass plate: the meeting, engraved, and the four small tubes ---- */
-.plate { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.6vw; min-height: 0; min-width: 0; padding: 1.1vh 2.2vw; border-radius: 0.6vh; color: var(--ink);
+/* ---- the schedule: an engraved brass plate ---- */
+.plate { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 0.8vh; min-height: 0; min-width: 0; padding: 1.2vh 2vw 1.2vh; border-radius: 0.6vh; color: var(--ink);
     background:
-        radial-gradient(circle at 1vw 1.6vh, #4a3716 0, #4a3716 0.3vw, rgba(0, 0, 0, 0) 0.36vw),
-        radial-gradient(circle at 1vw calc(100% - 1.6vh), #4a3716 0, #4a3716 0.3vw, rgba(0, 0, 0, 0) 0.36vw),
-        radial-gradient(circle at calc(100% - 1vw) 1.6vh, #4a3716 0, #4a3716 0.3vw, rgba(0, 0, 0, 0) 0.36vw),
-        radial-gradient(circle at calc(100% - 1vw) calc(100% - 1.6vh), #4a3716 0, #4a3716 0.3vw, rgba(0, 0, 0, 0) 0.36vw),
+        radial-gradient(circle at 0.9vw 1.5vh, #4a3716 0, #4a3716 0.28vw, rgba(0, 0, 0, 0) 0.34vw),
+        radial-gradient(circle at 0.9vw calc(100% - 1.5vh), #4a3716 0, #4a3716 0.28vw, rgba(0, 0, 0, 0) 0.34vw),
+        radial-gradient(circle at calc(100% - 0.9vw) 1.5vh, #4a3716 0, #4a3716 0.28vw, rgba(0, 0, 0, 0) 0.34vw),
+        radial-gradient(circle at calc(100% - 0.9vw) calc(100% - 1.5vh), #4a3716 0, #4a3716 0.28vw, rgba(0, 0, 0, 0) 0.34vw),
         repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0, rgba(255, 255, 255, 0.05) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px),
         linear-gradient(180deg, #c2a35c 0%, #a88a48 40%, #86692f 100%);
     box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.5), inset 0 -2px 0 rgba(0, 0, 0, 0.35); }
 .plate .label { color: var(--ink2); }
-.mode { display: none; flex-direction: column; justify-content: center; gap: 0.4vh; min-width: 0; min-height: 0; overflow: hidden; }
+.phead { display: flex; align-items: baseline; justify-content: space-between; gap: 1.4vw; min-width: 0; white-space: nowrap; }
+.phead #dDate { font-family: var(--eng); font-size: 2.5vh; font-weight: 700; letter-spacing: 0.06em; text-shadow: 0 1px 0 rgba(255, 235, 190, 0.35); }
+.figs { display: flex; gap: 1.6vw; font-size: 2.4vh; font-weight: 700; color: var(--ink2); }
+.figs b { color: var(--ink); font-size: 1.1em; }
+/* the timeline: a slot cut into the brass, with the day's meetings glowing in it */
+.day .track { position: relative; height: 3.4vh; border-radius: 0.4vh; background: #120b06; box-shadow: inset 0 2px 4px #000, 0 1px 0 rgba(255, 240, 200, 0.4); overflow: hidden; }
+.day .ev { position: absolute; top: 3px; bottom: 3px; border-left: 2px solid #120b06; background: #8a5a1c; }
+.day .ev.tent { background: repeating-linear-gradient(-45deg, #8a5a1c 0, #8a5a1c 3px, #2a1a0a 3px, #2a1a0a 6px); }
+.day .ev.nxt { background: var(--tube); box-shadow: 0 0 0.6vw rgba(255, 110, 20, 0.7); }
+.day .ev.cur { background: var(--tube-hot); box-shadow: 0 0 0.6vw rgba(255, 170, 90, 0.8); }
+.day .ev.l0 { bottom: 52%; } .day .ev.l1 { top: 52%; }
+.day .past { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, 0.55); }
+.day .now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--cream); box-shadow: 0 0 0.4vw rgba(255, 240, 210, 0.9); transition: left 1s linear; }
+.day .hours { position: relative; height: 13px; margin-top: 2px; font-family: var(--eng); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--ink2); }
+.day .hours span { position: absolute; transform: translateX(-50%); }
+
+.pbody { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.6vw; min-height: 0; min-width: 0; }
+.mode { display: none; flex-direction: column; justify-content: flex-start; gap: 0.5vh; min-width: 0; min-height: 0; overflow: hidden; }
 body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: flex; }
 .ln { display: flex; align-items: baseline; gap: 1vw; min-width: 0; white-space: nowrap; }
-.title { font-family: var(--eng); font-size: 3.8vh; font-weight: 700; letter-spacing: 0.02em; line-height: 1.12; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 rgba(255, 235, 190, 0.35); }
+.title { font-family: var(--eng); font-size: 3.6vh; font-weight: 700; letter-spacing: 0.02em; line-height: 1.12; text-shadow: 0 1px 0 rgba(255, 235, 190, 0.35); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.6vh; font-weight: 700; color: var(--ink2); }
-.who { min-width: 0; font-size: 2.5vh; font-weight: 600; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who { min-width: 0; font-size: 2.6vh; font-weight: 600; line-height: 1.15; color: var(--ink2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .who b { color: var(--ink); font-weight: 700; }
 .tags { flex: none; display: flex; gap: 0.6vw; }
 .tags:empty, .slot:empty, .also:empty { display: none; }
@@ -181,80 +219,106 @@ body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="
 .go:active { transform: translateY(0.3vh); box-shadow: 0 0.1vh 0 rgba(0, 0, 0, 0.45); }
 .also .go { height: 3.8vh; padding: 0 1vw; font-size: 1.8vh; }
 .slot { display: flex; }
-.m-soon .title { font-size: 4.8vh; }
-.m-soon .go { height: 7.4vh; padding: 0 3.4vw; border-radius: 3.7vh; font-size: 3.6vh; }
+.m-soon .go { height: 7vh; padding: 0 3vw; border-radius: 3.5vh; font-size: 3.4vh; }
 .nojoin { font-family: var(--eng); font-size: 11px; letter-spacing: 0.16em; color: var(--ink2); text-transform: uppercase; }
-.rows { display: grid; gap: 0.2vh; min-width: 0; }
-.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1vw; align-items: baseline; white-space: nowrap; font-size: 2.5vh; font-weight: 700; color: var(--ink2); }
+/* what follows */
+.next { display: flex; flex-direction: column; gap: 0.3vh; min-width: 0; min-height: 0; overflow: hidden; padding-left: 1.6vw; border-left: 1px solid rgba(40, 25, 8, 0.35); }
+.rows { display: grid; min-width: 0; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.9vw; align-items: baseline; height: 4.2vh; border-bottom: 1px solid rgba(40, 25, 8, 0.25); white-space: nowrap; font-size: 2.6vh; font-weight: 700; color: var(--ink2); }
 .row b { font-weight: 700; }
 .row span { overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .row em { font-style: normal; font-size: 2.1vh; }
-.stats { display: flex; gap: 1.6vw; font-size: 2.5vh; font-weight: 700; color: var(--ink2); white-space: nowrap; }
+.rows:empty::after { content: 'Nothing further'; font-family: var(--eng); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink2); }
+.stats { display: flex; gap: 1.4vw; font-size: 2.5vh; font-weight: 700; color: var(--ink2); white-space: nowrap; }
 .stats b { color: var(--ink); }
-
-/* the four small tubes sit in a dark recess cut into the plate */
-.count { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4vh; min-height: 0; padding: 0.4vh 1.2vw; border-radius: 0.6vh; background: #080504; box-shadow: inset 0 2px 5px #000, 0 1px 0 rgba(255, 240, 200, 0.4); }
-.count .label { color: var(--brass); }
-.mini { display: flex; gap: 1.1vw; --th: calc(var(--plate) * 0.5); --tw: 4.1vw; }
-.mini .grp { display: flex; flex-direction: column; align-items: center; gap: 0.3vh; }
-.mini .pr { display: flex; gap: 0.3vw; }
-.mini .unit { height: 13px; font-family: var(--eng); font-size: 11px; font-weight: 700; letter-spacing: 0.2em; color: var(--brass); }
 
 /* the incoming-call banner is redundant here: "soon" is the same job */
 .call { display: none !important; }
 
-/* ---- right: indicator lamps and the wireless set ---- */
-.side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 1.6vh; min-height: 0; min-width: 0; }
-.lamps { display: grid; grid-template-rows: repeat(4, 7.6vh); gap: 0.8vh; padding: 1vh 1vw; border: 1px solid var(--trim); border-radius: 1.2vh; background: #0b0705; }
-.sig { display: flex; align-items: center; gap: 1vw; min-width: 0; padding: 0 0.4vw 0 0.6vw; border-bottom: 1px solid var(--brass-faint); }
-.sig:last-child { border-bottom: 0; }
+/* ---- the side: three compact instruments in one column ---- */
+.side { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
+.inst { min-width: 0; padding: 1vh 1vw; border: 1px solid var(--trim); border-radius: var(--r); background: #0b0705; }
+.inst > .label { display: block; margin-bottom: 0.4vh; }
+/* communications: a lamp, the name and its state, the count */
+.comms { flex: none; }
+.sig { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.9vw; width: 100%; height: 5.2vh; border-top: 1px solid var(--brass-faint); text-align: left; }
+.sig:first-of-type { border-top: 0; }
 .sig:active { background: var(--bake-hi); }
-.sig .lamp { flex: none; width: 2vw; height: 2vw; border-radius: 50%; border: 1px solid var(--line); background: radial-gradient(circle at 35% 35%, #3a2a1e 0%, #1a110b 70%); }
-.sig b { flex: 1; min-width: 0; text-align: left; font-family: var(--eng); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sig .c { flex: none; min-width: 4.8vw; height: 5vh; padding: 0 0.5vw; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 0.5vh; background: #0c0806; font-family: var(--num); font-size: 3.6vh; line-height: 1; color: var(--faint); }
-.sig .c:empty::before { content: '\2013'; color: var(--faint); }
-.sig.attention .lamp { background: radial-gradient(circle at 35% 35%, #ffd2a0 0%, var(--tube) 55%, #a8420a 100%); border-color: var(--tube-hot); box-shadow: 0 0 0.8vw rgba(255, 110, 20, 0.7); }
-.sig.attention b { color: var(--cream); }
-.sig.attention .c { color: var(--tube-hot); text-shadow: 0 0 0.2em rgba(255, 110, 20, 0.7); }
-.sig.urgent .lamp { background: radial-gradient(circle at 35% 35%, #ffb0a0 0%, var(--red) 55%, #8a0c0c 100%); border-color: #ff8a80; box-shadow: 0 0 0.9vw rgba(255, 40, 40, 0.8); }
-.sig.urgent b { color: #fff; }
-.sig.urgent .c { color: #ff6a5a; border-color: var(--red); text-shadow: 0 0 0.2em rgba(255, 40, 40, 0.7); }
+.stat { display: flex; }
+.sig .nm { min-width: 0; display: flex; align-items: baseline; gap: 0.7vw; white-space: nowrap; overflow: hidden; }
+.sig .nm b { font-family: var(--eng); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+.sig .sub { overflow: hidden; text-overflow: ellipsis; font-size: 2vh; font-style: italic; font-weight: 600; color: var(--faint); }
+.sig .c { min-width: 1.2em; text-align: right; font-family: var(--num); font-size: 3.6vh; line-height: 1; color: var(--faint); }
+.sig .c:empty::before { content: '0'; }
+.sig.attention .stat i { background: radial-gradient(circle at 35% 35%, #ffd2a0 0%, var(--tube) 55%, #a8420a 100%); border-color: var(--tube-hot); box-shadow: 0 0 0.6vw rgba(255, 110, 20, 0.7); }
+.sig.attention .nm b { color: var(--cream); }
+.sig.attention .c { color: var(--tube-hot); text-shadow: var(--glow); }
+.sig.urgent .stat i { background: radial-gradient(circle at 35% 35%, #ffb0a0 0%, var(--red) 55%, #8a0c0c 100%); border-color: #ff8a80; box-shadow: 0 0 0.7vw rgba(255, 40, 40, 0.8); }
+.sig.urgent .nm b { color: #fff; }
+.sig.urgent .c { color: #ff6a5a; text-shadow: 0 0 0.2em rgba(255, 40, 40, 0.7); }
+/* cannot be read: the lamp is a hollow ring and the count is a dash */
+.sig.unreadable .stat i { background: none; border-style: dashed; border-color: var(--faint); }
+.sig.unreadable .c { font-size: 0; }
+.sig.unreadable .c::after { content: '\2013'; font-size: 3.6vh; }
 
-.radio { display: flex; flex-direction: column; justify-content: space-between; gap: 0.8vh; min-height: 0; min-width: 0; overflow: hidden; padding: 1.2vh 1vw 0.8vh; border: 1px solid var(--trim); border-radius: 1.2vh; background: var(--bake); }
-.radio .dial { position: relative; height: 3vh; border: 1px solid var(--brass-dim); border-radius: 0.5vh; background: repeating-linear-gradient(90deg, var(--brass-dim) 0, var(--brass-dim) 1px, transparent 1px, transparent 6.25%) 0 60% / 100% 45% no-repeat, #0e0906; }
-.radio .fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; border-right: 2px solid var(--tube); background: var(--tube-dim); }
+/* the wireless: a compact player */
+.radio { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.8vh 0.9vw; align-items: center; background: var(--bake); }
+.radio .cover { width: 7.6vh; height: 7.6vh; border: 1px solid var(--brass-dim); border-radius: 0.5vh; background: #120b06 center / cover; }
 .radio .tt { min-width: 0; cursor: pointer; }
-.radio .tt b { display: block; font-size: 3vh; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.radio .tt b { display: block; font-size: 2.8vh; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .radio .tt span { display: block; font-size: 2.2vh; line-height: 1.2; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.transport { display: flex; justify-content: space-around; align-items: center; }
-.transport button { width: 6.4vh; height: 6.4vh; font-size: 2.8vh; color: var(--brass); display: flex; align-items: center; justify-content: center; }
+.radio .dial { grid-column: 1 / 3; position: relative; height: 1.6vh; border: 1px solid var(--brass-dim); border-radius: 0.4vh; background: repeating-linear-gradient(90deg, var(--brass-dim) 0, var(--brass-dim) 1px, transparent 1px, transparent 6.25%) 0 60% / 100% 45% no-repeat, #0e0906; }
+.radio .fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; border-right: 2px solid var(--tube); background: var(--tube-dim); transition: width 1s linear; }
+.transport { grid-column: 1 / 3; display: flex; justify-content: space-around; align-items: center; }
+.transport button { width: 6vh; height: 5.2vh; font-size: 2.6vh; color: var(--brass); display: flex; align-items: center; justify-content: center; }
 .transport button:active { color: var(--tube-hot); }
-.transport .play { border: 1px solid var(--brass-dim); border-radius: 50%; color: var(--cream); font-size: 3vh; }
+.transport .play { height: 5.2vh; width: 5.2vh; border: 1px solid var(--brass-dim); border-radius: 50%; color: var(--cream); }
+/* closed: one quiet line, and the panel gives its room back */
+body.player-off .radio { display: block; }
+body.player-off .radio .cover, body.player-off .radio .dial, body.player-off .radio .transport, body.player-off .radio .tt span { display: none; }
+body.player-off .radio .tt b { font-size: 2.4vh; font-style: italic; color: var(--faint); }
+body[data-mode="live"] .radio .cover { width: 5.6vh; height: 5.6vh; }
+body[data-mode="live"] .radio .dial { display: none; }
+
+/* the weather: temperature on the left, the rest in small print */
+.wx { flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1vw; align-items: center; overflow: hidden; }
+.wx #wxTemp { font-family: var(--num); font-size: 7vh; line-height: 1; color: var(--tube-hot); text-shadow: var(--glow); }
+.wx .txt { min-width: 0; display: grid; gap: 0.2vh; }
+.wx #wxCond { font-family: var(--eng); font-size: 2.1vh; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx .sm { font-size: 2.1vh; font-style: italic; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx .sm span:not(:empty) + span:not(:empty)::before { content: '\00A0\00B7\00A0'; }
+body[data-mode="live"] .wx .sm.two { display: none; }
 
 /* ---- the three keys: bakelite plates in brass bezels ---- */
 .controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--gap); min-height: 0; }
-.key { display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; padding: 0 0.8vw; border: 2px solid var(--brass-dim); border-radius: 1.4vh; background: linear-gradient(180deg, var(--bake-hi) 0%, var(--bake) 100%); box-shadow: inset 0 0 0 3px #0a0604, inset 0 0 0 4px var(--brass-faint); transition: transform 0.06s; }
+.key { position: relative; display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; padding: 0 0.8vw; border: 2px solid var(--brass-dim); border-radius: 1.4vh; background: linear-gradient(180deg, var(--bake-hi) 0%, var(--bake) 100%); box-shadow: inset 0 0 0 3px #0a0604, inset 0 0 0 4px var(--brass-faint); transition: transform 0.06s; }
 .key:active { transform: scale(0.985); }
 .key i { font-size: 5.4vh; color: var(--brass); }
 .key .txt { display: flex; flex-direction: column; gap: 0.4vh; min-width: 0; text-align: left; }
-.key .name { font-family: var(--eng); font-size: 3vh; font-weight: 700; letter-spacing: 0.06em; line-height: 1.1; white-space: nowrap; }
+.key .name { font-family: var(--eng); font-size: 3.2vh; font-weight: 700; letter-spacing: 0.06em; line-height: 1.1; white-space: nowrap; }
 .key .hint { font-family: var(--eng); font-size: 11px; font-weight: 600; letter-spacing: 0.2em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
+/* a jewel lamp in the corner of each key */
+.key .jewel { position: absolute; top: 1.2vh; right: 1.1vw; width: 1.2vw; height: 1.2vw; border-radius: 50%; border: 1px solid var(--line); background: radial-gradient(circle at 35% 35%, #3a2a1e 0%, #1a110b 70%); transition: box-shadow 0.3s; }
 body[data-mode="live"] .key { flex-direction: column; gap: 1vh; }
 body[data-mode="live"] .key i { font-size: 9vh; }
 body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
-body[data-mode="live"] .key .name { font-size: 3.6vh; }
+body[data-mode="live"] .key .name { font-size: 3.8vh; }
 #mic.safe { border-color: var(--brass); }
-/* push to talk: the big brass plate in the middle */
+/* microphone live: red, and only here */
+#mic.hot { border-color: var(--red); background: var(--red); box-shadow: none; color: #fff; }
+#mic.hot i, #mic.hot .hint { color: rgba(255, 255, 255, 0.92); }
+#mic.hot .jewel { background: #fff; border-color: #fff; box-shadow: 0 0 0.8vw #fff; }
+/* push to talk: the big brass plate; amber while it is held */
 #talk { border-color: var(--brass-hi); background: linear-gradient(180deg, #3a2a14 0%, #241a0e 100%); }
 #talk i { color: var(--brass-hi); }
-#mic.hot, #talk.hot { border-color: var(--red); background: var(--red); box-shadow: none; color: #fff; }
-#mic.hot i, #mic.hot .hint, #talk.hot i, #talk.hot .hint { color: rgba(255, 255, 255, 0.9); }
-#talk.hot { transform: scale(0.985); }
-body.live #talk:not(.hot) { border-color: var(--red); }
-/* camera on: tube orange, because red belongs to the microphone */
-#cam.hot { border-color: var(--tube-hot); }
-#cam.hot i, #cam.hot .name { color: var(--tube-hot); text-shadow: 0 0 0.2em rgba(255, 110, 20, 0.6); }
+#talk.hot { border-color: var(--amber); background: linear-gradient(180deg, #ffc866 0%, #e0942a 100%); box-shadow: 0 0 2vw rgba(255, 170, 50, 0.45); color: var(--ink); transform: scale(0.985); }
+#talk.hot i, #talk.hot .hint { color: var(--ink); }
+#talk.hot .jewel { background: #fff3d6; border-color: #fff3d6; box-shadow: 0 0 0.8vw #fff3d6; }
+/* camera on: a restrained tube-orange, never red */
+#cam.hot { border-color: var(--tube); }
+#cam.hot i, #cam.hot .name { color: var(--tube-hot); text-shadow: 0 0 0.2em rgba(255, 110, 20, 0.5); }
 #cam.hot .hint { color: var(--cream); }
+#cam.hot .jewel { background: radial-gradient(circle at 35% 35%, #ffe2c0 0%, var(--tube) 55%, #a8420a 100%); border-color: var(--tube-hot); box-shadow: 0 0 0.7vw rgba(255, 110, 20, 0.8); }
 
 /* ---- sheets: playlists and the design switcher (board-core.js) ---- */
 .sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(10, 6, 4, 0.9); display: none; align-items: center; justify-content: center; }
@@ -275,7 +339,6 @@ body.live #talk:not(.hot) { border-color: var(--red); }
     <header class="bar">
         <span class="mark">GEEKSPOONS</span>
         <span id="date"></span>
-        <span id="wx"></span>
         <span class="spacer"></span>
         <span class="air"><span class="lamp"></span>ON AIR</span>
         <span class="spacer"></span>
@@ -285,117 +348,138 @@ body.live #talk:not(.hot) { border-color: var(--red); }
 
     <main class="main">
         <div class="left">
-        <section class="cabinet">
-            <div class="tubes">
-                <div class="pair">
-                    <div class="tube"><div class="stack"><span class="d" id="t0"></span></div></div>
-                    <div class="tube"><div class="stack"><span class="d" id="t1"></span></div></div>
-                </div>
-                <div class="colon"><i></i><i></i></div>
-                <div class="pair">
-                    <div class="tube"><div class="stack"><span class="d" id="t2"></span></div></div>
-                    <div class="tube"><div class="stack"><span class="d" id="t3"></span></div></div>
-                </div>
-                <div class="colon"><i></i><i></i></div>
-                <div class="pair">
-                    <div class="tube"><div class="stack"><span class="d" id="t4"></span></div></div>
-                    <div class="tube"><div class="stack"><span class="d" id="t5"></span></div></div>
-                </div>
-                <div class="ampm" id="ampm"><span id="am"><i></i>AM</span><span id="pm"><i></i>PM</span></div>
-            </div>
-
-            <div class="plinth">
-                <span class="ind" id="iTIME"><i></i>Time</span>
-                <span class="ind" id="iIN"><i></i>Starts in</span>
-                <span class="ind" id="iLATE"><i></i>Late by</span>
-                <span class="ind" id="iLEFT"><i></i>Time left</span>
-                <span class="ind" id="iCALL"><i></i>On a call</span>
-            </div>
-
-            <div class="plate">
-                <div class="mode m-free">
-                    <div class="ln"><span class="label">Next up</span><span class="meta" id="nWhen"></span><span class="tags" id="nTags"></span></div>
-                    <div class="title" id="nTitle">&nbsp;</div>
-                    <div class="who" id="nWho"></div>
-                    <div class="also" id="nAlso"></div>
-                    <div class="also" id="fNow"></div>
-                    <div class="slot" id="nJoin"></div>
-                </div>
-                <div class="mode m-soon">
-                    <div class="ln"><span class="label" id="soonLabel">Starts in</span><span class="tags" id="sTags"></span></div>
-                    <div class="title" id="sTitle"></div>
-                    <div class="who" id="sWho"></div>
-                    <div class="also" id="sAlso"></div>
-                    <div class="slot" id="sJoin"></div>
-                </div>
-                <div class="mode m-live" id="mLive">
-                    <div class="ln"><span class="label" id="liveLabel">In session</span></div>
-                    <div class="title" id="lTitle"></div>
-                    <div class="who" id="lWho"></div>
-                    <div class="also" id="lAlso"></div>
-                    <div class="ln" id="after"><span class="label" id="aLabel">Then</span><span class="who"><b id="aTitle"></b></span><span class="meta" id="aWhen"></span><span class="slot" id="lJoin"></span><span class="slot" id="aJoin"></span></div>
-                </div>
-                <div class="mode m-eod">
-                    <div class="ln"><span class="label" id="tomLabel">Tomorrow</span><span class="stats"><span><b id="tCount">&ndash;</b> meetings</span><span><b id="tHours">&ndash;</b> booked</span><span><b id="tGap">&ndash;</b> longest gap</span></span></div>
-                    <div class="rows" id="tRows"></div>
-                    <div class="who" id="eodToday"></div>
-                </div>
-
-                <div class="count" id="count">
-                    <span class="label" id="cdLabel"></span>
-                    <div class="mini">
-                        <div class="grp">
-                            <div class="pr">
-                                <div class="tube"><div class="stack"><span class="d" id="c0"></span></div></div>
-                                <div class="tube"><div class="stack"><span class="d" id="c1"></span></div></div>
-                            </div>
-                            <span class="unit" id="u0"></span>
+            <section class="clock">
+                <div class="tubes">
+                    <div class="bank">
+                        <div class="pair">
+                            <div class="tube"><div class="stack"><span class="d" id="t0"></span></div></div>
+                            <div class="tube"><div class="stack"><span class="d" id="t1"></span></div></div>
                         </div>
-                        <div class="grp">
-                            <div class="pr">
-                                <div class="tube"><div class="stack"><span class="d" id="c2"></span></div></div>
-                                <div class="tube"><div class="stack"><span class="d" id="c3"></span></div></div>
+                        <div class="colon"><i></i><i></i></div>
+                        <div class="pair">
+                            <div class="tube"><div class="stack"><span class="d" id="t2"></span></div></div>
+                            <div class="tube"><div class="stack"><span class="d" id="t3"></span></div></div>
+                        </div>
+                        <div class="colon"><i></i><i></i></div>
+                        <div class="pair">
+                            <div class="tube"><div class="stack"><span class="d" id="t4"></span></div></div>
+                            <div class="tube"><div class="stack"><span class="d" id="t5"></span></div></div>
+                        </div>
+                        <div class="ampm" id="ampm"><span id="am"><i></i>AM</span><span id="pm"><i></i>PM</span></div>
+                    </div>
+                    <div class="second">
+                        <span class="label" id="cdLabel"></span>
+                        <div class="mini">
+                            <div class="grp">
+                                <div class="pair">
+                                    <div class="tube"><div class="stack"><span class="d" id="c0"></span></div></div>
+                                    <div class="tube"><div class="stack"><span class="d" id="c1"></span></div></div>
+                                </div>
+                                <span class="unit" id="u0"></span>
                             </div>
-                            <span class="unit" id="u1"></span>
+                            <div class="grp">
+                                <div class="pair">
+                                    <div class="tube"><div class="stack"><span class="d" id="c2"></span></div></div>
+                                    <div class="tube"><div class="stack"><span class="d" id="c3"></span></div></div>
+                                </div>
+                                <span class="unit" id="u1"></span>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
-        </section>
+                <div class="plinth">
+                    <span class="ind" id="iTIME"><i></i>Time</span>
+                    <span class="ind" id="iIN"><i></i>Starts in</span>
+                    <span class="ind" id="iLATE"><i></i>Late by</span>
+                    <span class="ind" id="iLEFT"><i></i>Time left</span>
+                    <span class="ind" id="iCALL"><i></i>On a call</span>
+                </div>
+            </section>
 
-        <footer class="controls">
-            <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
-            <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
-            <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
-        </footer>
+            <section class="plate">
+                <div class="phead">
+                    <span id="dDate"></span>
+                    <span class="figs"><span><b id="dCount">&ndash;</b> meetings</span><span><b id="dBooked">&ndash;</b> booked</span><span>longest gap <b id="dGap">&ndash;</b></span></span>
+                </div>
+                <div class="day"><div class="track" id="dayTrack"></div><div class="hours" id="dayHours"></div></div>
+                <div class="pbody">
+                    <div class="mode m-free">
+                        <div class="ln"><span class="label">Next up</span><span class="meta" id="nWhen"></span><span class="tags" id="nTags"></span></div>
+                        <div class="title" id="nTitle">&nbsp;</div>
+                        <div class="who" id="nWho"></div>
+                        <div class="also" id="nAlso"></div>
+                        <div class="also" id="fNow"></div>
+                        <div class="slot" id="nJoin"></div>
+                    </div>
+                    <div class="mode m-soon">
+                        <div class="ln"><span class="label" id="soonLabel">Starts in</span><span class="tags" id="sTags"></span></div>
+                        <div class="title" id="sTitle"></div>
+                        <div class="who" id="sWho"></div>
+                        <div class="also" id="sAlso"></div>
+                        <div class="slot" id="sJoin"></div>
+                    </div>
+                    <div class="mode m-live" id="mLive">
+                        <div class="ln"><span class="label" id="liveLabel">In session</span></div>
+                        <div class="title" id="lTitle"></div>
+                        <div class="who" id="lWho"></div>
+                        <div class="also" id="lAlso"></div>
+                        <div class="ln" id="after"><span class="label" id="aLabel">Then</span><span class="slot" id="lJoin"></span><span class="slot" id="aJoin"></span></div>
+                    </div>
+                    <div class="mode m-eod">
+                        <div class="ln"><span class="label" id="tomLabel">Tomorrow</span></div>
+                        <div class="stats"><span>first <b id="tFirst">&ndash;</b></span><span><b id="tCount">&ndash;</b> meetings</span></div>
+                        <div class="stats"><span><b id="tHours">&ndash;</b> booked</span><span>longest gap <b id="tGap">&ndash;</b></span></div>
+                        <div class="who" id="eodToday"></div>
+                    </div>
+                    <div class="next">
+                        <span class="label">Then</span>
+                        <div class="rows" id="dRows"></div>
+                    </div>
+                </div>
+            </section>
         </div>
 
-        <div class="side">
-            <div class="lamps">
-                <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><span class="lamp"></span><b>Outlook</b><span class="c"></span></button>
-                <button class="sig" data-sig="teams" data-act="app_teams"><span class="lamp"></span><b>Teams</b><span class="c"></span></button>
-                <button class="sig" data-sig="slack" data-act="app_slack"><span class="lamp"></span><b>Slack</b><span class="c"></span></button>
-                <button class="sig" data-sig="messages" data-act="app_messages"><span class="lamp"></span><b>Messages</b><span class="c"></span></button>
-            </div>
-            <div class="radio">
-                <div class="dial"><div class="fill" id="fill"></div></div>
+        <aside class="side">
+            <section class="inst comms">
+                <span class="label">Communications</span>
+                <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><span class="stat"><i></i></span><span class="nm"><b>Outlook</b><span class="sub"></span></span><span class="c"></span></button>
+                <button class="sig" data-sig="teams" data-act="app_teams"><span class="stat"><i></i></span><span class="nm"><b>Teams</b><span class="sub"></span></span><span class="c"></span></button>
+                <button class="sig" data-sig="slack" data-act="app_slack"><span class="stat"><i></i></span><span class="nm"><b>Slack</b><span class="sub"></span></span><span class="c"></span></button>
+                <button class="sig" data-sig="messages" data-act="app_messages"><span class="stat"><i></i></span><span class="nm"><b>Messages</b><span class="sub"></span></span><span class="c"></span></button>
+            </section>
+            <section class="inst radio">
+                <div class="cover" id="cover"></div>
                 <div class="tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
+                <div class="dial"><div class="fill" id="fill"></div></div>
                 <div class="transport">
                     <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
                     <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
                     <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
                 </div>
-            </div>
-        </div>
+            </section>
+            <section class="inst wx">
+                <span id="wxTemp"></span>
+                <div class="txt">
+                    <span id="wxCond"></span>
+                    <span class="sm"><span id="wxRain"></span><span id="wxFeels"></span></span>
+                    <span class="sm two"><span id="wxWind"></span><span id="wxHiLo"></span></span>
+                </div>
+            </section>
+        </aside>
     </main>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><span class="jewel"></span><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+        <button class="key" id="talk"><span class="jewel"></span><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
+        <button class="key" id="cam"><span class="jewel"></span><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
+    </footer>
 </div>
 
 <script src="/board-core.js"></script>
 <script>
 'use strict';
-// The brass plate is filled by B.stage (board-core.js). This file drives the
-// tubes: what the six big ones show, what the four small ones show, and the
-// lamps that say which.
+// Presentation only. B.stage (board-core.js) decides the mode and fills the
+// brass plate; this file lights tubes and lamps from what it returns.
 const B = Board, $ = B.$, pad = B.pad;
 const toggle = (el, cls, on) => { if (el && el.classList.contains(cls) !== !!on) el.classList.toggle(cls, !!on); };
 
@@ -405,12 +489,16 @@ const CATHODES = '6758439201'.split('').map((n, i) =>
     '<span class="g" style="transform:translate(' + ((i - 4.5) * 0.012).toFixed(3) + 'em,' + ((4.5 - i) * 0.006).toFixed(3) + 'em)">' + n + '</span>').join('');
 document.querySelectorAll('.stack').forEach(st => st.insertAdjacentHTML('afterbegin', CATHODES));
 
-// Light a row of tubes from a string; a space leaves that tube dark.
+// Light a row of tubes from a string; a space leaves that tube dark. A digit
+// that changes dips for a moment, except the ones that change every second.
+const CALM = { t5: 1, c3: 1 };
 function show(prefix, s) {
     for (let i = 0; i < s.length; i++) {
-        const el = $(prefix + i), ch = s[i] === ' ' ? '' : s[i];
-        if (el.textContent !== ch) el.textContent = ch;
+        const id = prefix + i, el = $(id), ch = s[i] === ' ' ? '' : s[i];
+        if (el.textContent === ch) continue;
+        el.textContent = ch;
         toggle(el.parentNode.parentNode, 'dark', !ch);
+        if (ch && !CALM[id]) { el.classList.add('chg'); setTimeout(() => el.classList.remove('chg'), 60); }
     }
 }
 const hms = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return pad(Math.min(99, Math.floor(s / 3600))) + pad(Math.floor(s % 3600 / 60)) + pad(s % 60); };

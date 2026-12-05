@@ -324,6 +324,7 @@ window.Board = (function () {
             el.classList.toggle('attention', hasCount && a.severity === 'attention');
             el.classList.toggle('urgent', hasCount && a.severity === 'urgent');
             el.classList.toggle('loading', a.severity === 'loading');
+            el.classList.toggle('unreadable', a.severity === 'unreadable');
             const c = el.querySelector('.c'), sub = el.querySelector('.sub');
             const count = hasCount ? (a.count > 99 ? '99+' : String(a.count)) : a.severity === 'unreadable' ? '?' : a.severity === 'loading' ? '…' : '';
             if (c && c.textContent !== count) c.textContent = count;
@@ -336,6 +337,8 @@ window.Board = (function () {
     let lastArt = null;
     function renderPlayer(sp) {
         if (!sp) return;
+        document.body.classList.toggle('player-off', !sp.isRunning);
+        document.body.classList.toggle('player-on', !!sp.isPlaying);
         setText('track', sp.isRunning ? (sp.track || 'Nothing playing') : 'Spotify is closed');
         setText('artist', sp.artist || '');
         const art = sp.artworkUrl || '';
@@ -369,6 +372,16 @@ window.Board = (function () {
     }
 
     function renderWeather(w) {
+        const ok = w && w.available;
+        // Optional parts: #wxTemp #wxCond #wxRain #wxFeels #wxWind #wxHum #wxHiLo.
+        setText('wxTemp', ok ? (w.temp || '--') + '\u00B0' : '--');
+        setText('wxCond', ok ? (w.condition || '') : 'No weather');
+        setText('wxRain', ok && w.rainChance != null ? w.rainChance + '% precip' : '');
+        setText('wxFeels', ok && w.feelsLike ? 'feels ' + w.feelsLike + '\u00B0' : '');
+        setText('wxWind', ok && w.windMph ? (w.windDir || '') + ' ' + w.windMph + ' mph' : '');
+        setText('wxHum', ok && w.humidity ? w.humidity + '% rh' : '');
+        const f = ok && Array.isArray(w.forecast) && w.forecast[0];
+        setText('wxHiLo', f ? f.maxTemp + '\u00B0 / ' + f.minTemp + '\u00B0' : '');
         setText('wx', (!w || !w.available) ? '' : (w.temp || '') + '° ' + (w.condition || '') + (w.rainChance ? ' · ' + w.rainChance + '% RAIN' : ''));
     }
 
@@ -479,9 +492,10 @@ window.Board = (function () {
     //   live  #mLive(.closing) #liveLabel #left #prog #lTitle #lWho #lAlso
     //         #lJoin #after(.hard) #aLabel #aTitle #aWhen #aWho #aTags #aJoin
     //   eod   #eodToday #tomLabel #tFirst #tCount #tHours #tGap #tRows
+    //   any   #dDate #dCount #dBooked #dGap #dRows #dayTrack #dayHours
     //   Generated markup to style: .go (JOIN buttons), .tag.warn / .tag.soft,
     //   .row (b, span, em), .also (.txt with b and i, and a .go), .nojoin,
-    //   and in #dayTrack: .ev (.tent .nxt .l0 .l1), .past, .now.
+    //   and in #dayTrack: .ev (.tent .cur .nxt .l0 .l1), .past, .now.
     const MIN = 60e3, SOON = 5 * MIN, LATE_WINDOW = 10 * MIN, BACK_TO_BACK = 5 * MIN, EOD_HOUR = 15;
     const sameDay = (a, b) => a.toDateString() === b.toDateString();
     const T = (e) => new Date(e.start).getTime(), E = (e) => new Date(e.end).getTime();
@@ -548,6 +562,21 @@ window.Board = (function () {
         const rest = ag.evs.filter(e => e !== nxt && T(e) > t).slice(0, 3);
         if ($('nThenLabel')) $('nThenLabel').style.display = rest.length ? '' : 'none';
         H('nRows', rowsHTML(rest, now));
+    }
+
+    // The day at a glance, in every mode: #dDate #dCount #dBooked #dGap (the
+    // longest clear run left between now and 5pm), #dRows (what follows the
+    // meeting in focus), and the strip in #dayTrack / #dayHours.
+    function stageDay(now, ag, today) {
+        const t = now.getTime(), focus = ag.cur || ag.late || ag.nxt, nxt = ag.nxt;
+        setText('dDate', now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }));
+        setText('dCount', String(today.length));
+        setText('dBooked', B.spanText(today.reduce((a, e) => a + (E(e) - T(e)), 0)));
+        let p = Math.max(t, new Date(now).setHours(9, 0, 0, 0)), gap = 0;
+        const end = new Date(now).setHours(17, 0, 0, 0);
+        today.filter(e => E(e) > p).forEach(e => { gap = Math.max(gap, Math.min(T(e), end) - p); p = Math.max(p, E(e)); });
+        setText('dGap', B.spanText(Math.max(0, gap, end - p)));
+        H('dRows', rowsHTML(ag.evs.filter(e => e !== focus && T(e) > t).slice(0, 4), now));
 
         // The day as a strip: 8a to 6p, wider if a meeting falls outside.
         const track = $('dayTrack');
@@ -557,12 +586,12 @@ window.Board = (function () {
         today.forEach(e => { h0 = Math.min(h0, new Date(e.start).getHours()); h1 = Math.max(h1, Math.ceil((E(e) - midnight) / 3600e3)); });
         h0 = Math.min(h0, now.getHours()); h1 = Math.min(24, Math.max(h1, now.getHours() + 1));
         const d0 = midnight + h0 * 3600e3, len = (h1 - h0) * 3600e3, pct = (ms) => (Math.max(0, Math.min(1, (ms - d0) / len)) * 100).toFixed(2);
-        const key = today.map(e => e.start + e.end).join() + h0 + h1 + (nxt ? nxt.start : '') + Math.floor(t / MIN);
+        const key = today.map(e => e.start + e.end).join() + h0 + h1 + (focus ? focus.start : '') + (ag.cur ? 'c' : '') + Math.floor(t / MIN);
         if (track._k === key) return;
         track._k = key;
         const hit = (a, b) => a !== b && T(a) < E(b) && E(a) > T(b), lane = new Map();
         today.forEach((e, i) => { if (today.some(o => hit(e, o))) lane.set(e, today.slice(0, i).some(o => hit(e, o) && lane.get(o) === 0) ? 1 : 0); });
-        track.innerHTML = today.map(e => '<div class="ev' + (lane.has(e) ? ' l' + lane.get(e) : '') + (e.tentative ? ' tent' : '') + (e === nxt ? ' nxt' : '') + '" style="left:' + pct(T(e)) + '%;width:' + (pct(E(e)) - pct(T(e))).toFixed(2) + '%"></div>').join('') +
+        track.innerHTML = today.map(e => '<div class="ev' + (lane.has(e) ? ' l' + lane.get(e) : '') + (e.tentative ? ' tent' : '') + (e === ag.cur || e === ag.late ? ' cur' : e === nxt ? ' nxt' : '') + '" style="left:' + pct(T(e)) + '%;width:' + (pct(E(e)) - pct(T(e))).toFixed(2) + '%"></div>').join('') +
             '<div class="past" style="width:' + pct(t) + '%"></div><div class="now" style="left:' + pct(t) + '%"></div>';
         let hrs = '';
         for (let h = h0; h <= h1; h += (h1 - h0 > 12 ? 2 : 1)) hrs += '<span style="left:' + ((h - h0) / (h1 - h0) * 100).toFixed(2) + '%">' + ((h % 12) || 12) + (h < 12 || h === 24 ? 'a' : 'p') + '</span>';
@@ -667,6 +696,7 @@ window.Board = (function () {
         else if (mode === 'soon') stageSoon(now, ag);
         else if (mode === 'eod') stageEod(now, ag, today);
         else stageFree(now, ag, today);
+        stageDay(now, ag, today);
         return { mode, ag, today };
     };
 
