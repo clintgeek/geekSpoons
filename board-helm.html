@@ -27,7 +27,8 @@
                 NAV, ARRIVAL ALARM, ON STATION, TRIP LOG.
      GAUGES     four engine gauges, each a true reading of something else:
                 FUEL is free time left today, LOAD is how booked the day is,
-                TEMP is the weather, VOLTS is the tablet's battery.
+                TEMP is the weather, BATT is the tablet's battery. Each
+                face says what it is reading.
      STEREO     Spotify.
      VHF        the radio is the controls. Unread messages are traffic on
                 four channels; PUSH TO TALK is TRANSMIT, with a TX lamp.
@@ -111,12 +112,12 @@ body.lost .lcd { color: var(--dimg); }
 /* ---- sonar ---- */
 .sonar .lcd canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
 .readout { position: absolute; top: 0.8vh; left: 0.9vw; display: flex; flex-direction: column; gap: 0.3vh; padding: 0.5vh 0.7vw 0.4vh; background: rgba(4, 16, 15, 0.82); }
-.readout .row { display: flex; align-items: flex-end; gap: 0.6vw; }
+.readout .rdrow { display: flex; align-items: flex-end; gap: 0.6vw; }
 .readout .unit-l { padding-bottom: 0.4vh; font-family: var(--mono); font-size: 2.2vh; color: var(--grn); }
 .stamp { position: absolute; font-family: var(--mono); font-size: var(--small); letter-spacing: 0.06em; color: var(--aqua); white-space: nowrap; background: rgba(4, 16, 15, 0.7); padding: 0 0.4vw; }
 .stamp.tr { top: 0.8vh; right: 0.9vw; }
-.stamp.bl { bottom: 0.7vh; left: 0.9vw; }
-.stamp.br { bottom: 0.7vh; right: 0.9vw; }
+.stamp.bl { bottom: 18px; left: 0.9vw; }
+.stamp.br { bottom: 18px; right: 0.9vw; }
 .fishid { position: absolute; transform: translate(-50%, -100%); font-family: var(--mono); font-size: var(--small); color: var(--amber); white-space: nowrap; max-width: 22vw; overflow: hidden; text-overflow: ellipsis; background: rgba(4, 16, 15, 0.7); padding: 0 0.4vw; }
 .softkeys { position: absolute; right: -1px; top: 26%; bottom: 20%; display: none; }
 /* seven-segment readouts */
@@ -125,7 +126,9 @@ body.lost .lcd { color: var(--dimg); }
 .seven .lt { fill: currentColor; }
 
 /* ---- gps ---- */
-.gps .lcd { display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 0.6vh 0.9vw 0.8vh; }
+.gps .lcd { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.5vh; padding: 0.6vh 0.9vw 0.6vh; }
+.gps .foot { display: flex; justify-content: space-between; gap: 1vw; padding-top: 0.4vh; border-top: 1px solid var(--faintg); font-family: var(--mono); font-size: var(--small); color: var(--dimg); white-space: nowrap; }
+.gps .foot b { font-weight: 400; color: var(--aqua); }
 .gps .hd { display: flex; align-items: center; justify-content: space-between; gap: 1vw; padding-bottom: 0.4vh; border-bottom: 1px solid var(--faintg); font-family: var(--mono); font-size: var(--small); color: var(--aqua); white-space: nowrap; }
 .gps .hd .pg i { display: none; font-style: normal; }
 body[data-mode="free"] .pg .p-free, body[data-mode="soon"] .pg .p-soon, body[data-mode="live"] .pg .p-live, body[data-mode="eod"] .pg .p-eod { display: inline; }
@@ -133,7 +136,7 @@ body[data-mode="free"] .pg .p-free, body[data-mode="soon"] .pg .p-soon, body[dat
 .mode { display: none; flex-direction: column; justify-content: center; gap: 0.5vh; min-width: 0; min-height: 0; overflow: hidden; }
 body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: flex; }
 .k { font-family: var(--mono); font-size: var(--small); letter-spacing: 0.08em; color: var(--dimg); text-transform: uppercase; white-space: nowrap; }
-.title { font-size: 4.4vh; font-weight: 700; line-height: 1.02; letter-spacing: 0.03em; text-transform: uppercase; color: var(--grn); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.title { font-size: 5vh; font-weight: 700; line-height: 1.02; letter-spacing: 0.03em; text-transform: uppercase; color: var(--grn); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .meta { font-family: var(--mono); font-size: 2.3vh; color: var(--aqua); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .who { font-size: 2.4vh; font-weight: 500; letter-spacing: 0.03em; color: var(--dimg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .who b { color: var(--aqua); font-weight: 600; }
@@ -158,8 +161,9 @@ body[data-mode="soon"] .gps .lcd { color: var(--amber); border-color: var(--ambe
 .m-soon .title, .m-soon .fields .big { color: var(--amber); }
 .m-soon .slot > .go { flex: 1; height: 8.4vh; font-size: 4vh; color: var(--amber); }
 .nojoin { font-family: var(--mono); font-size: var(--small); color: var(--dimg); text-transform: uppercase; }
-.rows { display: grid; gap: 0.2vh; min-width: 0; }
-.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.8vw; align-items: baseline; white-space: nowrap; font-size: 2.4vh; }
+.rows { display: grid; min-width: 0; margin-top: 0.4vh; }
+.rows:not(:empty)::before { content: 'THEN'; font-family: var(--mono); font-size: var(--small); letter-spacing: 0.08em; color: var(--dimg); }
+.row { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto; gap: 0.8vw; align-items: baseline; height: 3.9vh; border-top: 1px dashed var(--faintg); white-space: nowrap; font-size: 2.5vh; color: var(--aqua); }
 .row b { font-family: var(--mono); font-weight: 400; font-size: 2vh; color: var(--aqua); }
 .row span { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
 .row em { font-style: normal; font-family: var(--mono); font-size: var(--small); color: var(--dimg); }
@@ -177,8 +181,9 @@ body[data-mode="soon"] .gps .lcd { color: var(--amber); border-color: var(--ambe
 .gauge .nd { stroke: #ff8a2a; stroke-width: 2.4; stroke-linecap: round; }
 .gauge .hub { fill: #1a2332; stroke: #8b98ab; stroke-width: 1; }
 .gauge text { fill: var(--text); font-family: var(--cond); font-weight: 700; text-anchor: middle; }
-.gauge .nm { font-size: 9px; letter-spacing: 0.14em; fill: var(--dim); }
-.gauge .vl { font-size: 11px; fill: var(--grn); font-family: var(--mono); font-weight: 400; }
+.gauge .nm { font-size: 9.5px; letter-spacing: 0.14em; fill: var(--text); }
+.gauge .cap { font-size: 5.6px; letter-spacing: 0.1em; fill: var(--dim); font-weight: 600; }
+.gauge .vl { font-size: 10px; fill: var(--grn); font-family: var(--mono); font-weight: 400; }
 .gauge .sc { font-size: 8px; fill: var(--dim); }
 
 /* ---- stereo ---- */
@@ -194,15 +199,24 @@ body[data-mode="soon"] .gps .lcd { color: var(--amber); border-color: var(--ambe
 .vhf { display: grid; grid-template-columns: 25vw minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0.6vh 0.8vw; }
 .vhf > .plate { grid-column: 1 / 5; }
 .traffic { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 2px; padding: 3px; }
-.sig { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.5vw; min-width: 0; padding: 0 0.5vw; text-align: left; font-family: var(--mono); font-size: 2vh; color: var(--dimg); white-space: nowrap; }
-.sig .ch { color: var(--faintg); }
+.sig { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 0.5vw; min-width: 0; padding: 0 0.6vw; text-align: left; font-family: var(--mono); font-size: 2vh; color: var(--dimg); white-space: nowrap; }
+.sig .rx { width: 0.8vw; height: 0.8vw; border-radius: 50%; background: var(--faintg); }
+.sig .ch { color: var(--dimg); }
 .sig .nm { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
-.sig .c { font-size: 2.8vh; color: var(--dimg); }
-.sig .c:empty::before { content: '--'; color: var(--faintg); }
+.sig .c { font-family: var(--cond); font-weight: 700; font-size: 3.4vh; line-height: 1; color: var(--dimg); }
+.sig .c:empty::before { content: '0'; }
+/* traffic waiting: the RX lamp lights and the count is bright */
 .sig.attention { color: var(--grn); background: rgba(99, 245, 164, 0.1); }
+.sig.attention .rx { background: var(--grn); box-shadow: 0 0 0.5vw var(--grn); }
 .sig.attention .ch, .sig.attention .c { color: var(--grn); }
 .sig.urgent { background: var(--red); color: #fff; }
+.sig.urgent .rx { background: #fff; }
 .sig.urgent .ch, .sig.urgent .c { color: #fff; }
+/* no signal: the app cannot be read. Not the same as nothing waiting. */
+.sig.unreadable { color: var(--faint); }
+.sig.unreadable .rx { background: none; border: 1px solid var(--amber); }
+.sig.unreadable .c { font-size: 0; }
+.sig.unreadable .c::after { content: 'NO SIG'; font-family: var(--mono); font-weight: 400; font-size: 1.7vh; color: var(--amber); }
 .sig:active { background: var(--faintg); }
 body[data-mode="live"] .traffic { grid-template-columns: 1fr; }
 .key { position: relative; display: flex; align-items: center; justify-content: center; gap: 1vw; min-width: 0; overflow: hidden; border: 1px solid #05080d; border-radius: 1vh; background: linear-gradient(180deg, #33405a 0%, #1c2536 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0.5vh 0 #05080d; transition: transform 0.06s; }
@@ -267,10 +281,10 @@ body[data-mode="live"] .key .name { font-size: 4.6vh; }
             <div class="plate tiny"><span><span class="led"></span><b>X-70</b> SONAR / DAILY SCHEDULE</span><span>200 kHz &middot; 20&deg; &middot; AUTO</span></div>
             <div class="lcd" id="sonarLcd">
                 <canvas id="chart"></canvas>
-                <div class="readout"><span class="k" id="rdLabel">CLEAR FOR</span><div class="row"><div id="rdBig"></div><span class="unit-l" id="rdUnit"></span></div></div>
+                <div class="readout"><span class="k" id="rdLabel">CLEAR FOR</span><div class="rdrow"><div id="rdBig"></div><span class="unit-l" id="rdUnit"></span></div></div>
                 <span class="stamp tr" id="rngStamp"></span>
                 <span class="stamp bl" id="logStamp"></span>
-                <span class="stamp br">GRAYLINE &middot; FISH ID ON</span>
+                <span class="stamp br">TIME &rarr; &middot; ARCH = MEETING &middot; SEABED = LOAD</span>
                 <span class="fishid" id="fishid"></span>
             </div>
         </section>
@@ -318,6 +332,7 @@ body[data-mode="live"] .key .name { font-size: 4.6vh; }
                         <div class="rows" id="tRows"></div>
                         <div class="who" id="eodToday"></div>
                     </div>
+                    <div class="foot"><span>TODAY <b id="dCount">&ndash;</b> WPTS</span><span>UNDER WAY <b id="dBooked">&ndash;</b></span><span>OPEN WATER <b id="dGap">&ndash;</b></span></div>
                 </div>
             </section>
 
@@ -341,10 +356,10 @@ body[data-mode="live"] .key .name { font-size: 4.6vh; }
     <footer class="unit vhf">
         <div class="plate tiny"><span><span class="led tx"></span><b>VHF-FM</b> MARINE TRANSCEIVER &middot; 25W</span><span>RADIO TRAFFIC &middot; DUAL WATCH &middot; SQL AUTO</span></div>
         <div class="lcd traffic">
-            <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><span class="ch">16</span><span class="nm">Mail</span><span class="c"></span></button>
-            <button class="sig" data-sig="teams" data-act="app_teams"><span class="ch">68</span><span class="nm">Teams</span><span class="c"></span></button>
-            <button class="sig" data-sig="slack" data-act="app_slack"><span class="ch">72</span><span class="nm">Slack</span><span class="c"></span></button>
-            <button class="sig" data-sig="messages" data-act="app_messages"><span class="ch">09</span><span class="nm">SMS</span><span class="c"></span></button>
+            <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><span class="rx"></span><span class="ch">16</span><span class="nm">Mail</span><span class="c"></span></button>
+            <button class="sig" data-sig="teams" data-act="app_teams"><span class="rx"></span><span class="ch">68</span><span class="nm">Teams</span><span class="c"></span></button>
+            <button class="sig" data-sig="slack" data-act="app_slack"><span class="rx"></span><span class="ch">72</span><span class="nm">Slack</span><span class="c"></span></button>
+            <button class="sig" data-sig="messages" data-act="app_messages"><span class="rx"></span><span class="ch">09</span><span class="nm">SMS</span><span class="c"></span></button>
         </div>
         <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
         <button class="key" id="talk"><span class="lamp">TX</span><i class="ph-bold ph-broadcast"></i><span class="txt"><span class="name">TRANSMIT</span><span class="hint">hold to talk</span></span></button>
@@ -393,13 +408,21 @@ let chartKey = '';
 function renderChart(now, v) {
     const cv = $('chart'), W = cv.clientWidth, H = cv.clientHeight;
     if (!W || !H) return null;
-    const ag = v.ag, today = v.today, t = now.getTime(), midnight = new Date(now).setHours(0, 0, 0, 0);
+    const ag = v.ag, t = now.getTime();
+    // What the chart is of: today, or once the day is done, the next day
+    // that has anything on it.
+    let today = v.today, base = now;
+    if (v.mode === 'eod') {
+        const later = ag.evs.filter(e => S(e) > t && !sameDay(new Date(e.start), now));
+        if (later.length) { base = new Date(later[0].start); today = later.filter(e => sameDay(new Date(e.start), base)); }
+    }
+    const isToday = sameDay(base, now), midnight = new Date(base).setHours(0, 0, 0, 0);
     let h0 = DAY0, h1 = DAY1;
     today.forEach(e => { h0 = Math.min(h0, new Date(e.start).getHours()); h1 = Math.max(h1, Math.min(24, Math.ceil((E(e) - midnight) / 3600e3))); });
     const d0 = midnight + h0 * 3600e3, len = (h1 - h0) * 3600e3;
     const X = (ms) => (ms - d0) / len * W;
     const focus = ag.cur || ag.late || ag.nxt;
-    const out = { h0, h1, fx: null, fy: null };
+    const out = { h0, h1, fx: null, fy: null, base, isToday, n: today.length, ahead: today.filter(e => E(e) > t).length };
     const key = W + 'x' + H + today.map(e => e.start + e.end + (e.tentative ? 't' : '')).join() + (focus ? focus.start : '') + (ag.cur ? 'c' : '') + Math.floor(t / 60e3);
 
     const cols = Math.floor(W / PX), rows = Math.floor(H / PX), win = 35 * 60e3;
@@ -412,7 +435,7 @@ function renderChart(now, v) {
         return Math.round((0.88 - Math.min(1, load / 1.3) * 0.3 + rough) * rows);
     };
     // where the meeting in focus sits, for its label
-    if (focus && sameDay(new Date(focus.start), now)) {
+    if (focus && sameDay(new Date(focus.start), base)) {
         const mid = (S(focus) + E(focus)) / 2, c = Math.max(0, Math.min(cols - 1, Math.floor(X(mid) / PX)));
         out.fx = X(mid); out.fy = (bed(c) - Math.round(rows * 0.21)) * PX - 6;
     }
@@ -424,7 +447,7 @@ function renderChart(now, v) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#04100f'; g.fillRect(0, 0, W, H);
     const dot = (c, r, col) => { g.fillStyle = col; g.fillRect(c * PX, r * PX, PX - 1, PX - 1); };
-    const nowCol = Math.floor(X(t) / PX);
+    const nowCol = isToday ? Math.floor(X(t) / PX) : -1;
 
     // range lines and the hour scale
     for (let k = 1; k < 4; k++) { const r = Math.round(rows * k / 4); for (let c = 0; c < cols; c += 3) dot(c, r, '#0e2a25'); }
@@ -447,10 +470,12 @@ function renderChart(now, v) {
         const mid = (X(S(e)) + X(E(e))) / 2 / PX, half = Math.max(5, (X(E(e)) - X(S(e))) / 2 / PX);
         const c0 = Math.round(mid - half), c1 = Math.round(mid + half);
         const isFocus = e === focus, past = E(e) <= t;
+        // a clash: the second return rides above the first, so both read
+        const stacked = today.slice(0, today.indexOf(e)).some(o => S(o) < E(e) && E(o) > S(e));
         const col = isFocus ? (ag.cur ? '#ffffff' : '#ffb23e') : past ? '#2c7a63' : '#57c9c4';
         const thick = Math.max(2, Math.min(6, 2 + Math.round(((e.people && e.people.count) || 1) / 5)));
         const rise = Math.round(Math.min(rows * 0.09, half * 0.9));
-        const lift = Math.round(rows * 0.1);
+        const lift = Math.round(rows * (stacked ? 0.24 : 0.1));
         for (let c = c0; c <= c1; c++) {
             if (c < 0 || c >= cols) continue;
             if (e.tentative && c % 3 === 0) continue;
@@ -458,6 +483,14 @@ function renderChart(now, v) {
             for (let k = 0; k < thick; k++) dot(c, top + k, col);
         }
     });
+    // the time scale along the bottom: a tick and a label every two hours
+    g.font = '10px "Share Tech Mono", monospace'; g.textBaseline = 'bottom';
+    for (let h = h0; h <= h1; h += 2) {
+        const x = Math.min(W - 30, Math.max(2, X(midnight + h * 3600e3)));
+        g.fillStyle = '#04100f'; g.fillRect(x - 1, H - 13, 30, 13);
+        g.fillStyle = '#57c9c4'; g.fillText(pad(h % 24) + '00', x + 1, H - 1);
+        g.fillRect(x, H - 18, 1, 5);
+    }
     // the cursor: now
     if (nowCol >= 0 && nowCol < cols) { for (let r = 0; r < rows; r++) if (r % 2 === 0) dot(nowCol, r, '#cfe0e4'); }
     return out;
@@ -467,13 +500,13 @@ const hourLabel = (h) => pad(h % 24) + '00';
 
 // ---------------------------------------------------------------- gauges
 // 240 degrees of sweep, from lower left round to lower right.
-function gaugeFace(id, name, scale, zone) {
+function gaugeFace(id, name, cap, scale, zone) {
     const A0 = -120, A1 = 120, pt = (r, a) => { const q = (a - 90) * Math.PI / 180; return [(50 + r * Math.cos(q)).toFixed(1), (50 + r * Math.sin(q)).toFixed(1)]; };
     let s = '<circle class="rim" cx="50" cy="50" r="46"/>';
     for (let i = 0; i <= 8; i++) { const a = A0 + (A1 - A0) * i / 8, p0 = pt(i % 2 ? 37 : 34, a), p1 = pt(41, a); s += '<line class="tk" x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] + '"/>'; }
     if (zone) { const z0 = pt(41, A0 + (A1 - A0) * zone[0]), z1 = pt(41, A0 + (A1 - A0) * zone[1]); s += '<path class="zone" d="M' + z0[0] + ' ' + z0[1] + 'A41 41 0 0 1 ' + z1[0] + ' ' + z1[1] + '"/>'; }
     scale.forEach((t, i) => { const p = pt(26, A0 + (A1 - A0) * i / (scale.length - 1)); s += '<text class="sc" x="' + p[0] + '" y="' + (+p[1] + 3) + '">' + t + '</text>'; });
-    s += '<text class="nm" x="50" y="70">' + name + '</text><text class="vl" x="50" y="84" id="' + id + 'V"></text>' +
+    s += '<text class="nm" x="50" y="66">' + name + '</text><text class="cap" x="50" y="74">' + cap + '</text><text class="vl" x="50" y="86" id="' + id + 'V"></text>' +
         '<line class="nd" id="' + id + 'N" x1="50" y1="50" x2="50" y2="14"/><circle class="hub" cx="50" cy="50" r="5"/>';
     $(id).innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">' + s + '</svg>';
 }
@@ -482,10 +515,10 @@ function setGauge(id, frac, text) {
     if (n._a !== a) { n._a = a; n.setAttribute('transform', 'rotate(' + a.toFixed(1) + ' 50 50)'); }
     B.setText(id + 'V', text);
 }
-gaugeFace('gFuel', 'FUEL', ['E', '½', 'F'], [0, 0.14]);
-gaugeFace('gLoad', 'LOAD %', ['0', '50', '100'], [0.8, 1]);
-gaugeFace('gTemp', 'TEMP °F', ['0', '60', '120'], null);
-gaugeFace('gVolt', 'VOLTS', ['10', '13', '16'], [0, 0.2]);
+gaugeFace('gFuel', 'FUEL', 'FREE TIME LEFT', ['E', '½', 'F'], [0, 0.14]);
+gaugeFace('gLoad', 'LOAD', 'DAY BOOKED %', ['0', '50', '100'], [0.8, 1]);
+gaugeFace('gTemp', 'TEMP', 'OUTSIDE °F', ['0', '60', '120'], null);
+gaugeFace('gVolt', 'BATT', 'THIS TABLET %', ['0', '50', '100'], [0, 0.2]);
 
 function renderGauges(now, v) {
     // FUEL: the share of the rest of the working day (8 to 6) that is still free.
@@ -497,11 +530,11 @@ function renderGauges(now, v) {
     // LOAD: how much of the working day is booked.
     const booked = v.today.reduce((a, e) => a + Math.max(0, Math.min(E(e), d1) - Math.max(S(e), d0)), 0);
     setGauge('gLoad', booked / (d1 - d0), Math.round(Math.min(1, booked / (d1 - d0)) * 100) + '%');
-    // TEMP: the weather line. VOLTS: the tablet's battery, 0-100% as 11.0-14.4 V.
+    // TEMP: the weather line. BATT: the tablet's own battery.
     const temp = parseInt($('wx').textContent, 10);
     setGauge('gTemp', isNaN(temp) ? 0 : temp / 120, isNaN(temp) ? '--' : temp + '°');
     const bat = parseInt(($('batt').textContent.match(/(\d+)%/) || [])[1], 10);
-    setGauge('gVolt', isNaN(bat) ? 0.5 : (1 + bat / 100 * 3.4) / 6, isNaN(bat) ? '--' : (11 + bat / 100 * 3.4).toFixed(1));
+    setGauge('gVolt', isNaN(bat) ? 0 : bat / 100, isNaN(bat) ? 'NO DATA' : bat + '%');
 }
 
 // ---------------------------------------------------------------- readouts
@@ -527,13 +560,12 @@ B.render = (now) => {
 
     const c = renderChart(now, v);
     if (c) {
-        B.setText('rngStamp', 'RANGE ' + hourLabel(c.h0) + '-' + hourLabel(c.h1));
+        B.setText('rngStamp', (c.isToday ? 'TODAY' : c.base.toLocaleDateString([], { weekday: 'short' }).toUpperCase()) + ' · RANGE ' + hourLabel(c.h0) + '-' + hourLabel(c.h1));
+        B.setText('logStamp', c.n + ' TARGET' + (c.n === 1 ? '' : 'S') + (c.isToday ? ' · ' + c.ahead + ' AHEAD' : ' · ALL AHEAD'));
         const fid = $('fishid'), focus = ag.cur || ag.late || ag.nxt;
         if (c.fx !== null && focus) { fid.style.display = ''; fid.style.left = Math.max(70, Math.min($('sonarLcd').clientWidth - 70, c.fx)).toFixed(0) + 'px'; fid.style.top = Math.max(60, c.fy).toFixed(0) + 'px'; B.setText('fishid', (focus.title || 'Untitled').toUpperCase()); }
         else fid.style.display = 'none';
     }
-    const left = v.today.filter(e => E(e) > t).length;
-    B.setText('logStamp', v.today.length + ' TARGETS · ' + left + ' AHEAD');
     renderGauges(now, v);
 };
 B.start();

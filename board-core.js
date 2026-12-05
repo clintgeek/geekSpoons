@@ -382,7 +382,7 @@ window.Board = (function () {
         setText('wxHum', ok && w.humidity ? w.humidity + '% rh' : '');
         const f = ok && Array.isArray(w.forecast) && w.forecast[0];
         setText('wxHiLo', f ? f.maxTemp + '\u00B0 / ' + f.minTemp + '\u00B0' : '');
-        setText('wx', (!w || !w.available) ? '' : (w.temp || '') + '° ' + (w.condition || '') + (w.rainChance ? ' · ' + w.rainChance + '% RAIN' : ''));
+        setText('wx', (!w || !w.available) ? '' : (w.temp || '') + '° ' + (w.condition || '') + (w.rainChance ? ' · ' + w.rainChance + '% PRECIP' : ''));
     }
 
     function draw() {
