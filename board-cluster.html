@@ -2,7 +2,7 @@
 <html lang="en" data-board="cluster">
 <head>
 <meta charset="UTF-8">
-<meta name="board" content="Cluster|truck instrument panel">
+<meta name="board" content="Cluster|truck instrument panel (v2)">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#040506">
@@ -24,7 +24,13 @@
                             beyond an hour), or minutes left while in one.
      Centre DIC          -- clock, the meeting in focus, trip computer,
                             what follows, and an odometer (ISO week / day).
-   The gear indicator is the mic: P is muted, D is live. Red means the mic is
+   On the v2 system: B.stage (board-core.js) says whether you are free, about
+   to join, on a call or done, and whether you actually joined. The tach only
+   runs for a meeting you are in. Five minutes out the driver-information
+   screen is taken over by an alert with a large JOIN. On a call the three
+   keys double in height. No volume, output, SNAP or REC.
+   The gear indicator is the mic and the call: P is muted, N is muted on a
+   call, D is live. Red means the mic is
    live or an unread is urgent and nothing else -- the redline is amber.
    The gauge faces are drawn once; each second only needles and readouts move.
    Sizes in vw / vh: the Fire lays this out at 961x601. */
@@ -49,7 +55,9 @@
     --ink: #050607;
     --font: 'Barlow Semi Condensed', 'Avenir Next Condensed', 'Arial Narrow', sans-serif;
 }
-body { --bezel: var(--chrome); }
+body { --bezel: var(--chrome); --ctl: 15vh; }
+body[data-mode="live"] { --ctl: 30vh; }
+body[data-mode="eod"] { --ctl: 12vh; }
 body.live { --bezel: var(--red); }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -60,7 +68,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .micro { font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; }
 .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 24vh; gap: 12px; }
+.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) var(--ctl); gap: 12px; }
 
 /* ---- top bar ---- */
 .bar { display: flex; align-items: center; gap: 1.4vw; min-width: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; border-bottom: 1px solid var(--line-hi); }
@@ -133,6 +141,39 @@ body.live .gear .d { background: var(--red); color: #fff; }
 .gear .st.on { display: none; color: var(--red); }
 body.live .gear .st.off { display: none; }
 body.live .gear .st.on { display: inline; }
+.gear .st.nt { display: none; }
+body[data-mode="live"]:not(.live) .gear .p { background: none; color: var(--faint); }
+body[data-mode="live"]:not(.live) .gear .n { background: var(--ice); color: var(--ink); }
+body[data-mode="live"]:not(.live) .gear .st.off { display: none; }
+body[data-mode="live"]:not(.live) .gear .st.nt { display: inline; }
+/* on a call the keys take the room: the trip computer and odometer stand down */
+body[data-mode="live"] .dic .trip, body[data-mode="live"] .dic .dfoot { display: none; }
+/* who is in it, and a clash */
+.dic .fwho { font-size: 2.2vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dic .fwho b { color: var(--text); font-weight: 600; }
+.tags { display: inline-flex; gap: 0.5vw; margin-left: 0.6vw; }
+.tags:empty, .also:empty, .slot:empty { display: none; }
+.tag { padding: 0 0.5vw; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; border-radius: 0.3vw; }
+.tag.warn { background: var(--amber); color: var(--ink); }
+.tag.soft { border: 1px solid var(--line-hi); color: var(--dim); }
+.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.3vh 0.6vw; border: 1px solid var(--amber); border-radius: 0.4vw; font-size: 2vh; color: var(--dim); }
+.also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .txt b { margin-right: 0.6vw; font-size: 11px; letter-spacing: 0.12em; color: var(--amber); text-transform: uppercase; }
+.also .txt i { font-style: normal; color: var(--text); }
+.go { flex: none; height: 6.4vh; padding: 0 3vw; font-size: 3vh; font-weight: 700; letter-spacing: 0.16em; background: var(--blue); color: var(--ink); border-radius: 0.5vw; white-space: nowrap; }
+.go:active { opacity: 0.7; }
+.also .go { height: 3.8vh; padding: 0 1vw; font-size: 1.8vh; background: none; border: 1px solid var(--amber); color: var(--amber); }
+/* five minutes out: the driver-information screen is taken over by the alert */
+.alert { position: absolute; z-index: 5; top: 0; right: 0; bottom: 0; left: 0; display: none; flex-direction: column; justify-content: center; gap: 1vh; padding: 1.6vh 1.6vw; background: var(--face); }
+body[data-mode="soon"] .alert { display: flex; }
+.alert .k { display: flex; align-items: center; gap: 8px; color: var(--amber); }
+.alert .k i { font-size: 3vh; }
+.alert .big { font-size: 11vh; font-weight: 700; line-height: 0.95; color: var(--amber); white-space: nowrap; }
+.alert .ttl { font-size: 4.2vh; font-weight: 700; line-height: 1.1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.alert .slot { display: flex; }
+.alert .slot > .go { flex: 1; height: 8.4vh; font-size: 4.4vh; }
+.nojoin { color: var(--dim); font-size: 2vh; }
+.call { display: none !important; }
 .dhead .pg { display: flex; gap: 4px; }
 .dhead .pg i { width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
 .dhead .pg i:first-child { background: var(--ice); }
@@ -218,11 +259,16 @@ body.glitch .dic, body.glitch .gauge { animation: flick 0.32s steps(1) 1; }
 body.glitch .tell { color: var(--amber); }
 
 /* ---- control deck: same positions in every design ---- */
-.controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr 19.53vw; gap: 12px; min-height: 0; }
-.key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5vh; min-width: 0; border: 1px solid var(--chrome-lo); border-radius: 1.2vw; background: linear-gradient(180deg, #13171b 0%, #0a0c0f 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: transform 0.06s; }
+.controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 12px; min-height: 0; }
+.key { position: relative; display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; border: 1px solid var(--chrome-lo); border-radius: 1.2vw; background: linear-gradient(180deg, #13171b 0%, #0a0c0f 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: transform 0.06s; }
 .key:active { transform: scale(0.985); }
-.key i { font-size: 6.4vh; color: var(--dim); }
-.key .name { font-size: 4.4vh; font-weight: 700; letter-spacing: 0.12em; line-height: 1; white-space: nowrap; }
+.key i { font-size: 5.4vh; color: var(--dim); }
+.key .txt { display: flex; flex-direction: column; gap: 0.4vh; min-width: 0; text-align: left; }
+body[data-mode="live"] .key { flex-direction: column; gap: 1vh; }
+body[data-mode="live"] .key i { font-size: 9vh; }
+body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
+body[data-mode="live"] .key .name { font-size: 4.8vh; }
+.key .name { font-size: 3.8vh; font-weight: 700; letter-spacing: 0.12em; line-height: 1; white-space: nowrap; }
 .key .hint { font-size: 12px; font-weight: 600; letter-spacing: 0.2em; color: var(--faint); text-transform: uppercase; }
 #mic.safe { border-color: var(--ice); }
 #mic.safe i { color: var(--ice); }
@@ -282,12 +328,14 @@ body.glitch .tell { color: var(--amber); }
 
         <section class="dic">
             <div class="dhead micro">
-                <div class="gear"><span class="lbl">MIC</span><b class="p">P</b><b>R</b><b>N</b><b class="d">D</b><b>L</b><span class="st off">PARK · MUTED</span><span class="st on">DRIVE · LIVE</span></div>
+                <div class="gear"><span class="lbl">MIC</span><b class="p">P</b><b>R</b><b class="n">N</b><b class="d">D</b><b>L</b><span class="st off">PARK · MUTED</span><span class="st nt">NEUTRAL · ON A CALL, MUTED</span><span class="st on">DRIVE · LIVE</span></div>
                 <div class="pg"><i></i><i></i><i></i></div>
             </div>
             <div class="clock"><span class="hm" id="hm">--:--</span><span class="ss" id="ss"></span><span class="ap" id="ap"></span></div>
             <div class="ftag micro"><b id="chip">CLEAR</b><span id="fWhen"></span></div>
             <div class="ftitle ell" id="fTitle"></div>
+            <div class="fwho"><span id="fWho"></span><span class="tags" id="fTags"></span></div>
+            <div class="also" id="fAlso"></div>
             <div class="fmeta"><div class="cd"><small id="fKick"></small><b id="fCount"></b></div><div id="fJoin"></div></div>
             <div class="trip micro">
                 <div><span>LEFT TODAY</span><b id="kLeft">-</b></div>
@@ -297,6 +345,14 @@ body.glitch .tell { color: var(--amber); }
             <div class="nextl" id="nextl"></div>
             <div class="dfoot micro"><div class="odo" id="odo"></div><span>TRIP A</span></div>
 
+            <div class="alert">
+                <div class="k micro"><i class="ph-bold ph-phone-incoming"></i><span id="soonLabel"></span></div>
+                <div class="big" id="soonIn"></div>
+                <div class="ttl" id="sTitle"></div>
+                <div class="fwho"><span id="sWho"></span><span class="tags" id="sTags"></span></div>
+                <div class="also" id="sAlso"></div>
+                <div class="slot" id="sJoin"></div>
+            </div>
             <div class="call" id="call">
                 <div class="k micro"><i class="ph-bold ph-phone-incoming"></i><span id="callWhen"></span></div>
                 <div class="who"><b id="callTitle"></b></div>
@@ -317,32 +373,18 @@ body.glitch .tell { color: var(--amber); }
             <span class="src micro"><i class="ph-bold ph-music-notes"></i>MEDIA</span>
             <div class="tt" id="plOpen"><b id="track">—</b><span id="artist"></span></div>
             <div class="transport">
-                <button id="shuf" data-act="spotify_shuffle"><i class="ph-bold ph-shuffle"></i></button>
                 <button data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
                 <button class="play" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
                 <button data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
-                <button data-act="spotify_like"><i class="ph-bold ph-heart"></i></button>
             </div>
             <div class="trk"><div class="fill" id="fill"></div></div>
         </div>
     </main>
 
     <footer class="controls">
-        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></button>
-        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="name">PUSH TO TALK</span><span class="hint">hold</span></button>
-        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></button>
-        <div class="aux">
-            <div class="vol">
-                <button data-act="audio_voldown"><i class="ph-bold ph-minus"></i></button>
-                <button class="lvl" id="lvl" data-act="audio_mute"><span class="segs" id="segs"></span><span id="volText">—</span></button>
-                <button data-act="audio_volup"><i class="ph-bold ph-plus"></i></button>
-            </div>
-            <button class="out" data-act="audio_cycle"><i class="ph-bold ph-speaker-hifi"></i><span id="outName">Output</span></button>
-            <div class="pair">
-                <button data-act="snap_selection"><i class="ph-bold ph-crop"></i>Snap</button>
-                <button data-act="record_screen"><i class="ph-bold ph-record"></i>Rec</button>
-            </div>
-        </div>
+        <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+        <button class="key" id="talk"><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
+        <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
     </footer>
 </div>
 
@@ -417,7 +459,7 @@ function renderGauges(now, ag) {
         const done = 1 - ag.frac;
         setGauge('gTach', done, Math.round(done * 100) + '%', ag.closing ? 'WRAP UP' : 'ELAPSED', ag.closing);
     } else {
-        setGauge('gTach', 0.035, 'IDLE', 'NO MEETING', false);
+        setGauge('gTach', 0.035, ag.inCall ? 'ON CALL' : 'IDLE', ag.inCall ? 'UNSCHEDULED' : ag.skipped && ag.skipped.length ? 'NOT JOINED' : 'NO MEETING', false);
     }
     // Speedo: minutes left in this one, else minutes to the next; pegged past 60.
     if (cur) {
@@ -464,24 +506,33 @@ function renderTrip(now, ag) {
 }
 
 const NEXT_ROWS = 2;
-function renderFocus(now, ag) {
-    const cur = ag.cur, nxt = ag.nxt, focus = cur || nxt, t = now.getTime();
+function renderFocus(now, v) {
+    const ag = v.ag, cur = ag.cur, nxt = ag.nxt, focus = cur || ag.late || nxt, t = now.getTime();
+    const adhoc = v.mode === 'live' && !cur;
     const chip = $('chip');
     let chipText = 'CLEAR', chipCls = '';
     if (cur) { chipText = ag.closing ? 'WRAP UP' : 'NOW'; chipCls = ag.closing ? 'wrap' : 'now'; }
+    else if (adhoc) { chipText = 'ON CALL'; chipCls = 'now'; }
+    else if (ag.late) { chipText = 'LATE'; chipCls = 'wrap'; }
+    else if (v.mode === 'eod') chipText = 'PARKED';
     else if (nxt) chipText = 'NEXT';
     B.setText('chip', chipText);
     if (chip.className !== chipCls) chip.className = chipCls;
 
     B.setText('fWhen', focus ? when(new Date(focus.start), now) + ' – ' + B.tf(new Date(focus.end)) : 'nothing on the calendar');
-    B.setText('fTitle', focus ? (focus.title || 'Untitled') : 'Calendar clear');
-    B.setText('fKick', cur ? 'ends in' : nxt ? 'starts in' : '');
-    B.setText('fCount', cur ? B.countdown(ag.left) : nxt ? B.countdown(ag.until) : '');
+    B.setText('fTitle', adhoc ? 'Unscheduled call' : focus ? (focus.title || 'Untitled') : 'Calendar clear');
+    B.setText('fKick', adhoc ? 'on call for' : cur ? 'ends in' : ag.late ? 'started' : nxt ? 'starts in' : '');
+    B.setText('fCount', adhoc ? B.countdown(ag.callSince ? t - ag.callSince : 0) : cur ? B.countdown(ag.left) : ag.late ? B.countdown(t - new Date(ag.late.start).getTime()) : nxt ? B.countdown(ag.until) : '');
+    B.setHTML($('fWho'), adhoc ? '' : B.who(focus));
+    B.setHTML($('fTags'), adhoc ? '' : B.tags(focus));
+    // A clash, or a meeting on the calendar that you have not joined.
+    if (ag.skipped.length) B.also('fAlso', ag.skipped, now, 'On now, not joined');
+    else B.also('fAlso', cur || ag.late ? ag.curAlso : ag.nxtAlso, now);
     const cd = $('fCount'), warn = !!(cur ? ag.closing : nxt && ag.until <= 5 * 60e3);
     if (cd._w !== warn) { cd._w = warn; cd.className = warn ? 'warn' : ''; }
 
     // JOIN lives in its own box, rewritten only when joinability changes.
-    B.setHTML($('fJoin'), B.joinable(focus, now) ? '<button class="join" data-join="' + esc(focus.joinURL) + '">JOIN</button>' : '');
+    B.setHTML($('fJoin'), !adhoc && B.joinable(focus, now) ? '<button class="join" data-join="' + esc(focus.joinURL) + '">JOIN</button>' : '');
 
     const queue = ag.evs.filter(e => new Date(e.start).getTime() > t && e !== focus).slice(0, NEXT_ROWS);
     B.setHTML($('nextl'), queue.length ? queue.map(e =>
@@ -491,10 +542,10 @@ function renderFocus(now, ag) {
 }
 
 B.render = (now) => {
-    const ag = B.agenda(now);
+    const v = B.stage(now), ag = v.ag;
     renderClock(now);
     renderGauges(now, ag);
-    renderFocus(now, ag);
+    renderFocus(now, v);
     renderTrip(now, ag);
 };
 B.start();
