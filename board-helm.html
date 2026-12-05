@@ -15,30 +15,29 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
 <style>
 /* GeekSpoons board: Helm.
-   The helm of a well-equipped fishing boat, around 1995: separate
-   instruments bolted into a dark console, each with its own bezel, soft keys
-   and small print. Not nautical decoration -- marine electronics.
-     SONAR      the day as a fish-finder chart. The seabed rises where the
-                day is busy, each meeting is a return arching over it, and
-                the cursor is now. The big digits are the reading that
-                matters in the current mode.
-     GPS        the next meeting is the waypoint: name, ETA, time to go, crew.
-                Its page changes with the mode, the way a GPS changes page:
-                NAV, ARRIVAL ALARM, ON STATION, TRIP LOG.
-     GAUGES     four engine gauges, each a true reading of something else:
-                FUEL is free time left today, LOAD is how booked the day is,
-                TEMP is the weather, BATT is the tablet's battery. Each
-                face says what it is reading.
-     STEREO     Spotify.
-     VHF        the radio is the controls. Unread messages are traffic on
-                four channels; PUSH TO TALK is TRANSMIT, with a TX lamp.
-   body[data-mode] is free, soon, live or eod; B.stage (board-core.js) owns
-   that logic and fills the GPS unit's ids. On a call the radio doubles in
-   height and the instruments above give up the room.
-   Green and aqua are the instruments, amber is a warning, and red is the
-   mic and urgent traffic and nothing else.
-   The chart is a canvas redrawn once a minute; nothing animates. Sizes are
-   in vw / vh: the Fire lays the page out at 961x601. */
+   Marine electronics from around 1995 as the hardware: a dark console with
+   separate instruments bolted in, metal bezels, phosphor LCDs, segmented
+   numerals, rubber keys and small engraved print.
+   The rule this board follows: theme the presentation, not the data. The
+   schedule is a schedule, the clock is a clock, a meeting is called a
+   meeting. Nothing is renamed into boat terms and nothing is drawn as a
+   metaphor you have to decode.
+     SCHEDULE   the count that matters now in large segmented digits, the
+                day's figures, a timeline of the day and the list of what
+                follows
+     CLOCK      the time and date
+     MEETING    the meeting in focus: title, who, JOIN. One page per mode.
+     STEREO     Spotify
+     VHF        the radio is the controls, the one place the hardware and the
+                job genuinely match: unread counts are traffic on four
+                channels, and push to talk is TRANSMIT with a TX lamp
+   body[data-mode] is free, soon, live or eod. B.stage (board-core.js) owns
+   that logic and supplies everything shown; this file is layout and style.
+   On a call the radio doubles in height and the instruments above shrink.
+   Green and aqua are the displays, amber is a warning, and red is the mic
+   and urgent traffic and nothing else.
+   Nothing animates. Sizes are in vw / vh: the Fire lays the page out at
+   961x601. */
 :root {
     --navy: #060b14;
     --console: #0b1320;
@@ -60,9 +59,10 @@
     --small: max(10px, 1.08vw);
     --gap: 10px;
     --ctl: 16vh;
-    --gauges: 15vh;
+    --clock: 11vh;
+    --big: 12vh;
 }
-body[data-mode="live"] { --ctl: 30vh; --gauges: 11vh; }
+body[data-mode="live"] { --ctl: 30vh; --clock: 7vh; --big: 9vh; }
 body[data-mode="eod"] { --ctl: 13vh; }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--navy); }
@@ -107,84 +107,87 @@ body.live .unit > .plate .led.tx { background: var(--red); }
 body.lost .lcd { color: var(--dimg); }
 
 .main { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); gap: var(--gap); min-height: 0; min-width: 0; }
-.right { display: grid; grid-template-rows: minmax(0, 1fr) var(--gauges); gap: var(--gap); min-height: 0; min-width: 0; }
+.right { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--gap); min-height: 0; min-width: 0; }
 
-/* ---- sonar ---- */
-.sonar .lcd canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
-.readout { position: absolute; top: 0.8vh; left: 0.9vw; display: flex; flex-direction: column; gap: 0.3vh; padding: 0.5vh 0.7vw 0.4vh; background: rgba(4, 16, 15, 0.82); }
-.readout .rdrow { display: flex; align-items: flex-end; gap: 0.6vw; }
-.readout .unit-l { padding-bottom: 0.4vh; font-family: var(--mono); font-size: 2.2vh; color: var(--grn); }
-.stamp { position: absolute; font-family: var(--mono); font-size: var(--small); letter-spacing: 0.06em; color: var(--aqua); white-space: nowrap; background: rgba(4, 16, 15, 0.7); padding: 0 0.4vw; }
-.stamp.tr { top: 0.8vh; right: 0.9vw; }
-.stamp.bl { bottom: 18px; left: 0.9vw; }
-.stamp.br { bottom: 18px; right: 0.9vw; }
-.fishid { position: absolute; transform: translate(-50%, -100%); font-family: var(--mono); font-size: var(--small); color: var(--amber); white-space: nowrap; max-width: 22vw; overflow: hidden; text-overflow: ellipsis; background: rgba(4, 16, 15, 0.7); padding: 0 0.4vw; }
-.softkeys { position: absolute; right: -1px; top: 26%; bottom: 20%; display: none; }
-/* seven-segment readouts */
+/* ---- shared: segmented numerals and small print on an LCD ---- */
 .seven { display: block; flex: none; }
 .seven .gh { fill: rgba(99, 245, 164, 0.07); }
 .seven .lt { fill: currentColor; }
-
-/* ---- gps ---- */
-.gps .lcd { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.5vh; padding: 0.6vh 0.9vw 0.6vh; }
-.gps .foot { display: flex; justify-content: space-between; gap: 1vw; padding-top: 0.4vh; border-top: 1px solid var(--faintg); font-family: var(--mono); font-size: var(--small); color: var(--dimg); white-space: nowrap; }
-.gps .foot b { font-weight: 400; color: var(--aqua); }
-.gps .hd { display: flex; align-items: center; justify-content: space-between; gap: 1vw; padding-bottom: 0.4vh; border-bottom: 1px solid var(--faintg); font-family: var(--mono); font-size: var(--small); color: var(--aqua); white-space: nowrap; }
-.gps .hd .pg i { display: none; font-style: normal; }
-body[data-mode="free"] .pg .p-free, body[data-mode="soon"] .pg .p-soon, body[data-mode="live"] .pg .p-live, body[data-mode="eod"] .pg .p-eod { display: inline; }
-.gps .hd #clockBox { display: flex; align-items: center; gap: 0.5vw; color: var(--grn); }
-.mode { display: none; flex-direction: column; justify-content: center; gap: 0.5vh; min-width: 0; min-height: 0; overflow: hidden; }
-body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: flex; }
 .k { font-family: var(--mono); font-size: var(--small); letter-spacing: 0.08em; color: var(--dimg); text-transform: uppercase; white-space: nowrap; }
-.title { font-size: 5vh; font-weight: 700; line-height: 1.02; letter-spacing: 0.03em; text-transform: uppercase; color: var(--grn); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---- schedule ---- */
+.sched .lcd { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 1vh; padding: 0.8vh 1vw 0.6vh; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.4vw; min-width: 0; }
+.readout { display: flex; flex-direction: column; gap: 0.4vh; min-width: 0; }
+.readout .rdrow { display: flex; align-items: flex-end; gap: 0.6vw; }
+.readout .unit-l { padding-bottom: 0.4vh; font-family: var(--mono); font-size: 2.2vh; }
+.figs { display: grid; gap: 0.3vh; justify-items: end; font-family: var(--mono); font-size: 2.1vh; color: var(--dimg); white-space: nowrap; }
+.figs #dDate { color: var(--aqua); text-transform: uppercase; }
+.figs b { font-weight: 400; color: var(--grn); }
+/* the timeline: the day left to right, a block for each meeting */
+.day .track { position: relative; height: 4.4vh; border: 1px solid var(--dimg); background: repeating-linear-gradient(90deg, rgba(99, 245, 164, 0.13) 0, rgba(99, 245, 164, 0.13) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 10%); overflow: hidden; }
+.day .ev { position: absolute; top: 2px; bottom: 2px; border-left: 2px solid var(--screen); background: var(--dimg); }
+.day .ev.tent { background: repeating-linear-gradient(-45deg, var(--dimg) 0, var(--dimg) 3px, var(--screen) 3px, var(--screen) 6px); }
+.day .ev.nxt { background: var(--amber); }
+.day .ev.cur { background: #fff; }
+.day .ev.l0 { bottom: 52%; } .day .ev.l1 { top: 52%; }
+.day .past { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(4, 16, 15, 0.62); }
+.day .now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
+.day .hours { position: relative; height: 13px; margin-top: 2px; font-family: var(--mono); font-size: 10px; color: var(--aqua); }
+.day .hours span { position: absolute; transform: translateX(-50%); }
+.key2 { display: flex; gap: 1.4vw; margin-top: 0.3vh; font-family: var(--mono); font-size: 10px; color: var(--dimg); white-space: nowrap; }
+.key2 i { display: inline-block; width: 1.4vw; height: 0.9vh; margin-right: 0.4vw; vertical-align: 0.05em; background: var(--dimg); }
+.key2 .n i { background: var(--amber); }
+.key2 .t i { background: repeating-linear-gradient(-45deg, var(--dimg) 0, var(--dimg) 2px, var(--screen) 2px, var(--screen) 4px); }
+/* the list */
+.list { min-height: 0; overflow: hidden; }
+.rows { display: grid; min-width: 0; }
+.row { display: grid; grid-template-columns: 5.4em minmax(0, 1fr) auto; gap: 1vw; align-items: center; height: 5.2vh; border-top: 1px dashed var(--faintg); white-space: nowrap; font-size: 3vh; }
+.row b { font-family: var(--mono); font-weight: 400; font-size: 2.3vh; color: var(--aqua); }
+.row span { overflow: hidden; text-overflow: ellipsis; }
+.row em { font-style: normal; font-family: var(--mono); font-size: var(--small); color: var(--dimg); text-transform: uppercase; }
+body[data-mode="live"] .row:nth-child(n+4) { display: none; }
+.rows:empty::after { content: 'NOTHING FURTHER'; font-family: var(--mono); font-size: var(--small); color: var(--dimg); }
+
+/* ---- clock ---- */
+.clock .lcd { display: flex; align-items: flex-end; justify-content: center; gap: 0.8vw; padding: 1vh 1vw 0.9vh; }
+.clock .ap { padding-bottom: 0.6vh; font-family: var(--mono); font-size: 2.4vh; }
+
+/* ---- meeting: one page per mode (filled by B.stage) ---- */
+.meet .lcd { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0.5vh; padding: 0.6vh 1vw 0.8vh; }
+.meet .hd { padding-bottom: 0.4vh; border-bottom: 1px solid var(--faintg); font-family: var(--mono); font-size: var(--small); color: var(--aqua); white-space: nowrap; }
+.meet .hd i { display: none; font-style: normal; }
+body[data-mode="free"] .hd .p-free, body[data-mode="soon"] .hd .p-soon, body[data-mode="live"] .hd .p-live, body[data-mode="eod"] .hd .p-eod { display: inline; }
+.mode { display: none; flex-direction: column; justify-content: flex-start; gap: 0.8vh; padding-top: 0.6vh; min-width: 0; min-height: 0; overflow: hidden; }
+body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: flex; }
+.title { font-size: 5.4vh; font-weight: 700; line-height: 1.04; letter-spacing: 0.02em; color: var(--grn); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .meta { font-family: var(--mono); font-size: 2.3vh; color: var(--aqua); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.who { font-size: 2.4vh; font-weight: 500; letter-spacing: 0.03em; color: var(--dimg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who { font-size: 2.6vh; font-weight: 500; line-height: 1.2; color: var(--dimg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .who b { color: var(--aqua); font-weight: 600; }
-.fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1.4vw; align-items: end; }
-.fields .big { color: var(--grn); }
 .tags { display: flex; gap: 0.6vw; flex-wrap: wrap; }
 .tags:empty, .slot:empty, .also:empty { display: none; }
 .tag { padding: 0 0.6vw; font-family: var(--mono); font-size: var(--small); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
 .tag.warn { background: var(--amber); color: #1a1000; }
 .tag.soft { border: 1px solid var(--dimg); color: var(--dimg); }
-.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.2vh 0.5vw; border: 1px solid var(--amber); font-size: 2.1vh; font-weight: 500; color: var(--amber); }
+.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; padding: 0.2vh 0.5vw; border: 1px solid var(--amber); font-size: 2.2vh; font-weight: 500; color: var(--amber); }
 .also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .also .txt b { margin-right: 0.6vw; font-family: var(--mono); font-weight: 400; font-size: var(--small); text-transform: uppercase; }
 .also .txt i { font-style: normal; color: var(--text); }
 /* JOIN is the unit's ENTER key: a rubber button with a lit legend */
-.go { flex: none; height: 5.6vh; padding: 0 1.6vw; border: 1px solid #05080d; border-radius: 0.8vh; background: linear-gradient(180deg, #3a4863 0%, #212b3f 100%); color: var(--grn); font-weight: 700; font-size: 2.4vh; letter-spacing: 0.2em; box-shadow: 0 0.4vh 0 #05080d, inset 0 1px 0 rgba(255, 255, 255, 0.18); white-space: nowrap; }
+.go { flex: none; height: 5.8vh; padding: 0 1.6vw; border: 1px solid #05080d; border-radius: 0.8vh; background: linear-gradient(180deg, #3a4863 0%, #212b3f 100%); color: var(--grn); font-weight: 700; font-size: 2.5vh; letter-spacing: 0.2em; box-shadow: 0 0.4vh 0 #05080d, inset 0 1px 0 rgba(255, 255, 255, 0.18); white-space: nowrap; }
 .go:active { transform: translateY(0.3vh); box-shadow: 0 0.1vh 0 #05080d; }
 .also .go { height: 3.8vh; padding: 0 1vw; font-size: 1.8vh; color: var(--amber); }
 .slot { display: flex; }
-/* the arrival alarm: amber, and the ENTER key takes the width */
-body[data-mode="soon"] .gps .lcd { color: var(--amber); border-color: var(--amber); }
-.m-soon .title, .m-soon .fields .big { color: var(--amber); }
-.m-soon .slot > .go { flex: 1; height: 8.4vh; font-size: 4vh; color: var(--amber); }
+/* five minutes out: the display goes amber and JOIN takes the width */
+body[data-mode="soon"] .meet .lcd { color: var(--amber); border-color: var(--amber); }
+body[data-mode="soon"] .meet .hd { color: var(--amber); }
+.m-soon .title { color: var(--amber); }
+.m-soon .slot > .go { flex: 1; height: 9vh; font-size: 4.4vh; color: var(--amber); }
 .nojoin { font-family: var(--mono); font-size: var(--small); color: var(--dimg); text-transform: uppercase; }
-.rows { display: grid; min-width: 0; margin-top: 0.4vh; }
-.rows:not(:empty)::before { content: 'THEN'; font-family: var(--mono); font-size: var(--small); letter-spacing: 0.08em; color: var(--dimg); }
-.row { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto; gap: 0.8vw; align-items: baseline; height: 3.9vh; border-top: 1px dashed var(--faintg); white-space: nowrap; font-size: 2.5vh; color: var(--aqua); }
-.row b { font-family: var(--mono); font-weight: 400; font-size: 2vh; color: var(--aqua); }
-.row span { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
-.row em { font-style: normal; font-family: var(--mono); font-size: var(--small); color: var(--dimg); }
-.stats { display: flex; gap: 1.4vw; font-family: var(--mono); font-size: 2vh; color: var(--aqua); white-space: nowrap; }
+.stats { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 0.3vh 1.6vw; font-family: var(--mono); font-size: 2.3vh; color: var(--dimg); white-space: nowrap; }
 .stats b { font-weight: 400; color: var(--grn); }
+#after { display: grid; gap: 0.3vh; padding-top: 0.5vh; border-top: 1px dashed var(--faintg); }
 #after.hard #aLabel { color: var(--amber); }
-
-/* ---- engine gauges ---- */
-.gauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6vw; padding: 0.5vh 0.6vw; min-height: 0; border: 1px solid var(--bezel); border-radius: 1vh; background: linear-gradient(180deg, var(--housing) 0%, #0f1724 100%); }
-.gauge { position: relative; min-width: 0; min-height: 0; }
-.gauge svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
-.gauge .rim { fill: #05080d; stroke: #8b98ab; stroke-width: 2.5; }
-.gauge .tk { stroke: var(--text); stroke-width: 1.6; }
-.gauge .zone { fill: none; stroke: var(--amber); stroke-width: 3; }
-.gauge .nd { stroke: #ff8a2a; stroke-width: 2.4; stroke-linecap: round; }
-.gauge .hub { fill: #1a2332; stroke: #8b98ab; stroke-width: 1; }
-.gauge text { fill: var(--text); font-family: var(--cond); font-weight: 700; text-anchor: middle; }
-.gauge .nm { font-size: 9.5px; letter-spacing: 0.14em; fill: var(--text); }
-.gauge .cap { font-size: 5.6px; letter-spacing: 0.1em; fill: var(--dim); font-weight: 600; }
-.gauge .vl { font-size: 10px; fill: var(--grn); font-family: var(--mono); font-weight: 400; }
-.gauge .sc { font-size: 8px; fill: var(--dim); }
 
 /* ---- stereo ---- */
 .stereo { display: flex; align-items: center; gap: 0.6vw; min-width: 0; padding: 0 0.6vw 0 1vw; border: 1px solid var(--bezel); border-radius: 1vh; background: linear-gradient(180deg, var(--housing) 0%, #0f1724 100%); }
@@ -277,40 +280,45 @@ body[data-mode="live"] .key .name { font-size: 4.6vh; }
     </header>
 
     <main class="main">
-        <section class="unit sonar">
-            <div class="plate tiny"><span><span class="led"></span><b>X-70</b> SONAR / DAILY SCHEDULE</span><span>200 kHz &middot; 20&deg; &middot; AUTO</span></div>
-            <div class="lcd" id="sonarLcd">
-                <canvas id="chart"></canvas>
-                <div class="readout"><span class="k" id="rdLabel">CLEAR FOR</span><div class="rdrow"><div id="rdBig"></div><span class="unit-l" id="rdUnit"></span></div></div>
-                <span class="stamp tr" id="rngStamp"></span>
-                <span class="stamp bl" id="logStamp"></span>
-                <span class="stamp br">TIME &rarr; &middot; ARCH = MEETING &middot; SEABED = LOAD</span>
-                <span class="fishid" id="fishid"></span>
+        <section class="unit sched">
+            <div class="plate tiny"><span><span class="led"></span><b>SD-70</b> SCHEDULE DISPLAY</span><span>LCD &middot; BACKLIT</span></div>
+            <div class="lcd">
+                <div class="head">
+                    <div class="readout"><span class="k" id="rdLabel"></span><div class="rdrow"><div id="rdBig"></div><span class="unit-l" id="rdUnit"></span></div></div>
+                    <div class="figs"><span id="dDate"></span><span><b id="dCount">&ndash;</b> MEETINGS &middot; <b id="dBooked">&ndash;</b> BOOKED</span><span>LONGEST GAP <b id="dGap">&ndash;</b></span></div>
+                </div>
+                <div class="day">
+                    <div class="track" id="dayTrack"></div>
+                    <div class="hours" id="dayHours"></div>
+                    <div class="key2"><span class="n"><i></i>NEXT</span><span><i></i>ACCEPTED</span><span class="t"><i></i>NOT ACCEPTED</span></div>
+                </div>
+                <div class="list"><span class="k">Coming up</span><div class="rows" id="dRows"></div></div>
             </div>
         </section>
 
         <div class="right">
-            <section class="unit gps">
-                <div class="plate tiny"><span><span class="led"></span><b>NAV-45</b> GPS</span><span>12 CH &middot; WAAS OFF</span></div>
+            <section class="unit clock">
+                <div class="plate tiny"><span><span class="led"></span><b>CL-12</b> CLOCK</span><span id="date2"></span></div>
+                <div class="lcd"><div id="clock"></div><span class="ap" id="ap"></span></div>
+            </section>
+
+            <section class="unit meet">
+                <div class="plate tiny"><span><span class="led"></span><b>MD-45</b> MEETING DISPLAY</span><span>ENTER = JOIN</span></div>
                 <div class="lcd">
-                    <div class="hd">
-                        <span class="pg"><i class="p-free">NAV &middot; GOTO WAYPOINT</i><i class="p-soon">&#9888; ARRIVAL ALARM</i><i class="p-live">ON STATION</i><i class="p-eod">TRIP LOG</i></span>
-                        <span id="clockBox"><span id="clock"></span><span id="ap"></span></span>
-                    </div>
+                    <div class="hd"><i class="p-free">NEXT MEETING</i><i class="p-soon">&#9888; STARTING SOON</i><i class="p-live">IN A MEETING</i><i class="p-eod">TOMORROW</i></div>
 
                     <div class="mode m-free">
-                        <span class="k">WPT <span id="nWhen" style="color:var(--aqua)"></span></span>
+                        <div class="meta" id="nWhen"></div>
                         <div class="title" id="nTitle"></div>
                         <div class="who" id="nWho"></div>
                         <div class="tags" id="nTags"></div>
                         <div class="also" id="nAlso"></div>
                         <div class="also" id="fNow"></div>
                         <div class="slot" id="nJoin"></div>
-                        <div class="rows" id="nRows"></div>
                     </div>
 
                     <div class="mode m-soon">
-                        <div class="fields"><span class="k" id="soonLabel">ETE</span><span></span><div class="big" id="soonBig"></div><div class="tags" id="sTags"></div></div>
+                        <div class="tags" id="sTags"></div>
                         <div class="title" id="sTitle"></div>
                         <div class="who" id="sWho"></div>
                         <div class="also" id="sAlso"></div>
@@ -318,7 +326,6 @@ body[data-mode="live"] .key .name { font-size: 4.6vh; }
                     </div>
 
                     <div class="mode m-live" id="mLive">
-                        <span class="k" id="liveLabel">Time left</span>
                         <div class="title" id="lTitle"></div>
                         <div class="who" id="lWho"></div>
                         <div class="also" id="lAlso"></div>
@@ -328,19 +335,10 @@ body[data-mode="live"] .key .name { font-size: 4.6vh; }
 
                     <div class="mode m-eod">
                         <span class="k" id="tomLabel">Tomorrow</span>
-                        <div class="stats"><span>ETD <b id="tFirst">&ndash;</b></span><span>WPTS <b id="tCount">&ndash;</b></span><span>UNDER WAY <b id="tHours">&ndash;</b></span></div>
-                        <div class="rows" id="tRows"></div>
+                        <div class="stats"><span>FIRST <b id="tFirst">&ndash;</b></span><span><b id="tCount">&ndash;</b> MEETINGS</span><span><b id="tHours">&ndash;</b> BOOKED</span><span>LONGEST GAP <b id="tGap">&ndash;</b></span></div>
                         <div class="who" id="eodToday"></div>
                     </div>
-                    <div class="foot"><span>TODAY <b id="dCount">&ndash;</b> WPTS</span><span>UNDER WAY <b id="dBooked">&ndash;</b></span><span>OPEN WATER <b id="dGap">&ndash;</b></span></div>
                 </div>
-            </section>
-
-            <section class="gauges">
-                <div class="gauge" id="gFuel"></div>
-                <div class="gauge" id="gLoad"></div>
-                <div class="gauge" id="gTemp"></div>
-                <div class="gauge" id="gVolt"></div>
             </section>
         </div>
     </main>
@@ -362,7 +360,7 @@ body[data-mode="live"] .key .name { font-size: 4.6vh; }
             <button class="sig" data-sig="messages" data-act="app_messages"><span class="rx"></span><span class="ch">09</span><span class="nm">SMS</span><span class="c"></span></button>
         </div>
         <button class="key safe" id="mic"><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
-        <button class="key" id="talk"><span class="lamp">TX</span><i class="ph-bold ph-broadcast"></i><span class="txt"><span class="name">TRANSMIT</span><span class="hint">hold to talk</span></span></button>
+        <button class="key" id="talk"><span class="lamp">TX</span><i class="ph-bold ph-broadcast"></i><span class="txt"><span class="name">TRANSMIT</span><span class="hint">push to talk &middot; hold</span></span></button>
         <button class="key" id="cam"><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
     </footer>
 </div>
@@ -370,10 +368,10 @@ body[data-mode="live"] .key .name { font-size: 4.6vh; }
 <script src="/board-core.js"></script>
 <script>
 'use strict';
-// The GPS unit's pages are filled by B.stage (board-core.js). This file draws
-// the sonar chart, the segmented readouts and the gauges.
+// Layout and style only. B.stage (board-core.js) decides the mode and fills
+// the schedule and the meeting display; this file draws the segmented
+// numerals for the clock and for the count that matters now.
 const B = Board, $ = B.$, pad = B.pad;
-const S = (e) => new Date(e.start).getTime(), E = (e) => new Date(e.end).getTime();
 
 // ---------------------------------------------------------------- seven segments
 const SW = 56, SH = 100, ST = 6.5, SG = 2.2, SP = 12, CW = 18, LEAN = 0.09, VBH = 104;
@@ -398,175 +396,27 @@ function seven(str, hVh) {
 // h:mm above an hour, mm:ss below it.
 const clockOf = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return s >= 3600 ? [Math.min(99, Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)), 'HR'] : [pad(Math.floor(s / 60)) + ':' + pad(s % 60), 'MIN']; };
 
-// ---------------------------------------------------------------- the sonar chart
-// The day as a fish finder would draw it. The seabed rises where the day is
-// busy (an accepted meeting counts fully, a tentative one half, a clash
-// stacks). Each meeting is a return arching over it: solid if accepted,
-// broken if not. Everything is quantised to chunky pixels, like the LCD.
-const DAY0 = 7, DAY1 = 19, PX = 3;
-let chartKey = '';
-function renderChart(now, v) {
-    const cv = $('chart'), W = cv.clientWidth, H = cv.clientHeight;
-    if (!W || !H) return null;
-    const ag = v.ag, t = now.getTime();
-    // What the chart is of: today, or once the day is done, the next day
-    // that has anything on it.
-    let today = v.today, base = now;
-    if (v.mode === 'eod') {
-        const later = ag.evs.filter(e => S(e) > t && !sameDay(new Date(e.start), now));
-        if (later.length) { base = new Date(later[0].start); today = later.filter(e => sameDay(new Date(e.start), base)); }
-    }
-    const isToday = sameDay(base, now), midnight = new Date(base).setHours(0, 0, 0, 0);
-    let h0 = DAY0, h1 = DAY1;
-    today.forEach(e => { h0 = Math.min(h0, new Date(e.start).getHours()); h1 = Math.max(h1, Math.min(24, Math.ceil((E(e) - midnight) / 3600e3))); });
-    const d0 = midnight + h0 * 3600e3, len = (h1 - h0) * 3600e3;
-    const X = (ms) => (ms - d0) / len * W;
-    const focus = ag.cur || ag.late || ag.nxt;
-    const out = { h0, h1, fx: null, fy: null, base, isToday, n: today.length, ahead: today.filter(e => E(e) > t).length };
-    const key = W + 'x' + H + today.map(e => e.start + e.end + (e.tentative ? 't' : '')).join() + (focus ? focus.start : '') + (ag.cur ? 'c' : '') + Math.floor(t / 60e3);
 
-    const cols = Math.floor(W / PX), rows = Math.floor(H / PX), win = 35 * 60e3;
-    const bed = (c) => {
-        const mid = d0 + (c + 0.5) / cols * len;
-        let load = 0;
-        today.forEach(e => { const o = Math.min(E(e), mid + win) - Math.max(S(e), mid - win); if (o > 0) load += o / (2 * win) * (e.tentative ? 0.5 : 1); });
-        // a little deterministic roughness so the bottom is not ruler-flat
-        const rough = Math.sin(c * 0.37) * 0.012 + Math.sin(c * 0.11 + 1.3) * 0.018;
-        return Math.round((0.88 - Math.min(1, load / 1.3) * 0.3 + rough) * rows);
-    };
-    // where the meeting in focus sits, for its label
-    if (focus && sameDay(new Date(focus.start), base)) {
-        const mid = (S(focus) + E(focus)) / 2, c = Math.max(0, Math.min(cols - 1, Math.floor(X(mid) / PX)));
-        out.fx = X(mid); out.fy = (bed(c) - Math.round(rows * 0.21)) * PX - 6;
-    }
-    if (key === chartKey) return out;
-    chartKey = key;
-    const dpr = window.devicePixelRatio || 1;
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    const g = cv.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#04100f'; g.fillRect(0, 0, W, H);
-    const dot = (c, r, col) => { g.fillStyle = col; g.fillRect(c * PX, r * PX, PX - 1, PX - 1); };
-    const nowCol = isToday ? Math.floor(X(t) / PX) : -1;
-
-    // range lines and the hour scale
-    for (let k = 1; k < 4; k++) { const r = Math.round(rows * k / 4); for (let c = 0; c < cols; c += 3) dot(c, r, '#0e2a25'); }
-    // surface clutter
-    for (let c = 0; c < cols; c++) { const n = (Math.sin(c * 12.9898) * 43758.5453) % 1; if (Math.abs(n) > 0.55) dot(c, 1 + Math.floor(Math.abs(n) * 3), '#1c5a4a'); }
-    // the seabed: a bright top line, then a dithered return thinning with depth
-    for (let c = 0; c < cols; c++) {
-        const b = bed(c), past = c < nowCol;
-        for (let r = b; r < rows; r++) {
-            const d = r - b;
-            if (d === 0) dot(c, r, past ? '#2c7a63' : '#63f5a4');
-            else if (d < 3) dot(c, r, past ? '#1a4a3c' : '#2f9c78');
-            else if ((c + r) % 2 === 0 && d < 9) dot(c, r, past ? '#103028' : '#1c5a4a');
-            else if ((c * 3 + r * 5) % 7 === 0) dot(c, r, '#0e2a25');
-        }
-    }
-    // the returns: one arch per meeting
-    today.forEach(e => {
-        // a return is never narrower than a real fish arch would be
-        const mid = (X(S(e)) + X(E(e))) / 2 / PX, half = Math.max(5, (X(E(e)) - X(S(e))) / 2 / PX);
-        const c0 = Math.round(mid - half), c1 = Math.round(mid + half);
-        const isFocus = e === focus, past = E(e) <= t;
-        // a clash: the second return rides above the first, so both read
-        const stacked = today.slice(0, today.indexOf(e)).some(o => S(o) < E(e) && E(o) > S(e));
-        const col = isFocus ? (ag.cur ? '#ffffff' : '#ffb23e') : past ? '#2c7a63' : '#57c9c4';
-        const thick = Math.max(2, Math.min(6, 2 + Math.round(((e.people && e.people.count) || 1) / 5)));
-        const rise = Math.round(Math.min(rows * 0.09, half * 0.9));
-        const lift = Math.round(rows * (stacked ? 0.24 : 0.1));
-        for (let c = c0; c <= c1; c++) {
-            if (c < 0 || c >= cols) continue;
-            if (e.tentative && c % 3 === 0) continue;
-            const u = (c - c0) / Math.max(1, c1 - c0), top = bed(Math.round(mid)) - lift - Math.round(Math.sin(Math.PI * u) * rise);
-            for (let k = 0; k < thick; k++) dot(c, top + k, col);
-        }
-    });
-    // the time scale along the bottom: a tick and a label every two hours
-    g.font = '10px "Share Tech Mono", monospace'; g.textBaseline = 'bottom';
-    for (let h = h0; h <= h1; h += 2) {
-        const x = Math.min(W - 30, Math.max(2, X(midnight + h * 3600e3)));
-        g.fillStyle = '#04100f'; g.fillRect(x - 1, H - 13, 30, 13);
-        g.fillStyle = '#57c9c4'; g.fillText(pad(h % 24) + '00', x + 1, H - 1);
-        g.fillRect(x, H - 18, 1, 5);
-    }
-    // the cursor: now
-    if (nowCol >= 0 && nowCol < cols) { for (let r = 0; r < rows; r++) if (r % 2 === 0) dot(nowCol, r, '#cfe0e4'); }
-    return out;
-}
-const sameDay = (a, b) => a.toDateString() === b.toDateString();
-const hourLabel = (h) => pad(h % 24) + '00';
-
-// ---------------------------------------------------------------- gauges
-// 240 degrees of sweep, from lower left round to lower right.
-function gaugeFace(id, name, cap, scale, zone) {
-    const A0 = -120, A1 = 120, pt = (r, a) => { const q = (a - 90) * Math.PI / 180; return [(50 + r * Math.cos(q)).toFixed(1), (50 + r * Math.sin(q)).toFixed(1)]; };
-    let s = '<circle class="rim" cx="50" cy="50" r="46"/>';
-    for (let i = 0; i <= 8; i++) { const a = A0 + (A1 - A0) * i / 8, p0 = pt(i % 2 ? 37 : 34, a), p1 = pt(41, a); s += '<line class="tk" x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] + '"/>'; }
-    if (zone) { const z0 = pt(41, A0 + (A1 - A0) * zone[0]), z1 = pt(41, A0 + (A1 - A0) * zone[1]); s += '<path class="zone" d="M' + z0[0] + ' ' + z0[1] + 'A41 41 0 0 1 ' + z1[0] + ' ' + z1[1] + '"/>'; }
-    scale.forEach((t, i) => { const p = pt(26, A0 + (A1 - A0) * i / (scale.length - 1)); s += '<text class="sc" x="' + p[0] + '" y="' + (+p[1] + 3) + '">' + t + '</text>'; });
-    s += '<text class="nm" x="50" y="66">' + name + '</text><text class="cap" x="50" y="74">' + cap + '</text><text class="vl" x="50" y="86" id="' + id + 'V"></text>' +
-        '<line class="nd" id="' + id + 'N" x1="50" y1="50" x2="50" y2="14"/><circle class="hub" cx="50" cy="50" r="5"/>';
-    $(id).innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">' + s + '</svg>';
-}
-function setGauge(id, frac, text) {
-    const a = -120 + 240 * Math.max(0, Math.min(1, frac)), n = $(id + 'N');
-    if (n._a !== a) { n._a = a; n.setAttribute('transform', 'rotate(' + a.toFixed(1) + ' 50 50)'); }
-    B.setText(id + 'V', text);
-}
-gaugeFace('gFuel', 'FUEL', 'FREE TIME LEFT', ['E', '½', 'F'], [0, 0.14]);
-gaugeFace('gLoad', 'LOAD', 'DAY BOOKED %', ['0', '50', '100'], [0.8, 1]);
-gaugeFace('gTemp', 'TEMP', 'OUTSIDE °F', ['0', '60', '120'], null);
-gaugeFace('gVolt', 'BATT', 'THIS TABLET %', ['0', '50', '100'], [0, 0.2]);
-
-function renderGauges(now, v) {
-    // FUEL: the share of the rest of the working day (8 to 6) that is still free.
-    const t = now.getTime(), d0 = new Date(now).setHours(8, 0, 0, 0), d1 = new Date(now).setHours(18, 0, 0, 0), from = Math.max(t, d0);
-    const ahead = Math.max(0, d1 - from);
-    const busyAhead = v.today.reduce((a, e) => a + Math.max(0, Math.min(E(e), d1) - Math.max(S(e), from)), 0);
-    const free = Math.max(0, ahead - busyAhead);
-    setGauge('gFuel', free / (10 * 3600e3), B.spanText(free));
-    // LOAD: how much of the working day is booked.
-    const booked = v.today.reduce((a, e) => a + Math.max(0, Math.min(E(e), d1) - Math.max(S(e), d0)), 0);
-    setGauge('gLoad', booked / (d1 - d0), Math.round(Math.min(1, booked / (d1 - d0)) * 100) + '%');
-    // TEMP: the weather line. BATT: the tablet's own battery.
-    const temp = parseInt($('wx').textContent, 10);
-    setGauge('gTemp', isNaN(temp) ? 0 : temp / 120, isNaN(temp) ? '--' : temp + '°');
-    const bat = parseInt(($('batt').textContent.match(/(\d+)%/) || [])[1], 10);
-    setGauge('gVolt', isNaN(bat) ? 0 : bat / 100, isNaN(bat) ? 'NO DATA' : bat + '%');
-}
-
-// ---------------------------------------------------------------- readouts
 B.render = (now) => {
     const v = B.stage(now), ag = v.ag, t = now.getTime(), h = now.getHours();
-    B.setHTML($('clock'), seven((h % 12 || 12) + ':' + pad(now.getMinutes()), 3.2));
+    const size = (name) => parseFloat(getComputedStyle(document.body).getPropertyValue(name)) || 10;
+    B.setHTML($('clock'), seven((h % 12 || 12) + ':' + pad(now.getMinutes()), size('--clock')));
     B.setText('ap', h < 12 ? 'AM' : 'PM');
+    B.setText('date2', now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }));
 
-    // The sonar's big digits: the reading that matters in this mode.
-    let label = 'CLEAR', r = ['--:--', ''];
-    if (v.mode === 'live' && ag.cur) { label = ag.closing ? 'WRAP UP · TIME LEFT' : 'ON STATION · TIME LEFT'; r = clockOf(ag.left); }
-    else if (v.mode === 'live') { label = 'ON A CALL · OFF THE CHART'; r = clockOf(ag.callSince ? t - ag.callSince : 0); }
-    else if (ag.late) { label = 'OVERDUE AT WAYPOINT'; r = clockOf(t - S(ag.late)); }
-    else if (v.mode === 'soon') { label = 'TIME TO WAYPOINT'; r = clockOf(ag.until); }
-    else if (ag.nxt && sameDay(new Date(ag.nxt.start), now)) { label = 'CLEAR WATER FOR'; r = clockOf(ag.until); }
-    else if (v.mode === 'eod') { label = 'MOORED'; }
+    // The large digits: the one count that matters in this mode, named plainly.
+    let label = 'FREE', r = ['--:--', ''], warn = false;
+    if (v.mode === 'live' && ag.cur) { label = ag.closing ? 'TIME LEFT · WRAP UP' : 'TIME LEFT'; r = clockOf(ag.left); warn = ag.closing; }
+    else if (v.mode === 'live') { label = 'ON A CALL FOR'; r = clockOf(ag.callSince ? t - ag.callSince : 0); }
+    else if (ag.late) { label = 'STARTED, NOT JOINED'; r = clockOf(t - new Date(ag.late.start).getTime()); warn = true; }
+    else if (v.mode === 'soon') { label = 'STARTS IN'; r = clockOf(ag.until); warn = true; }
+    else if (v.mode === 'eod') { label = 'DONE FOR THE DAY'; }
+    else if (ag.nxt && new Date(ag.nxt.start).toDateString() === now.toDateString()) { label = 'FREE FOR'; r = clockOf(ag.until); }
+    else { label = 'FREE ALL DAY'; }
     B.setText('rdLabel', label);
-    B.setHTML($('rdBig'), seven(r[0], v.mode === 'live' ? 9 : 11));
+    B.setHTML($('rdBig'), seven(r[0], size('--big')));
     B.setText('rdUnit', r[1]);
-    $('rdBig').style.color = v.mode === 'soon' || (ag.cur && ag.closing) ? 'var(--amber)' : '';
-    // The arrival alarm repeats the countdown in the GPS unit.
-    B.setHTML($('soonBig'), v.mode === 'soon' ? seven(clockOf(ag.late ? t - S(ag.late) : ag.until)[0], 9) : '');
-
-    const c = renderChart(now, v);
-    if (c) {
-        B.setText('rngStamp', (c.isToday ? 'TODAY' : c.base.toLocaleDateString([], { weekday: 'short' }).toUpperCase()) + ' · RANGE ' + hourLabel(c.h0) + '-' + hourLabel(c.h1));
-        B.setText('logStamp', c.n + ' TARGET' + (c.n === 1 ? '' : 'S') + (c.isToday ? ' · ' + c.ahead + ' AHEAD' : ' · ALL AHEAD'));
-        const fid = $('fishid'), focus = ag.cur || ag.late || ag.nxt;
-        if (c.fx !== null && focus) { fid.style.display = ''; fid.style.left = Math.max(70, Math.min($('sonarLcd').clientWidth - 70, c.fx)).toFixed(0) + 'px'; fid.style.top = Math.max(60, c.fy).toFixed(0) + 'px'; B.setText('fishid', (focus.title || 'Untitled').toUpperCase()); }
-        else fid.style.display = 'none';
-    }
-    renderGauges(now, v);
+    $('rdBig').style.color = warn ? 'var(--amber)' : '';
 };
 B.start();
 </script>
