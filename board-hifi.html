@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en" data-board="hifi">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Hi-Fi|vacuum fluorescent display, 1994 (v2)">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0c0d">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons Hi-Fi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Hi-Fi.
+   One idea: the display. A vacuum fluorescent display from a mid-90s hi-fi
+   separate, blown up to fill the faceplate. Blue-green segments and
+   dot-matrix characters glowing behind smoked glass, ghost segments visible
+   where nothing is lit, a row of annunciators, and a black brushed faceplate
+   with small white print and three black keys, each with a pilot lamp.
+   Like Quartz (an LCD) and Nixie (tubes), this board is a display
+   technology, not a set of metaphors. Theme the presentation, not the data:
+   everything on the glass is plain. A meeting is a meeting.
+     left     the count that matters now, in seven-segment digits, named by
+              the annunciator lit above it
+     centre   the meeting in focus in dot-matrix characters
+     right    the clock, and the four unread counts
+     below    the day as a row of segments, and what follows
+   body[data-mode] is free, soon, live or eod. B.stage (board-core.js) owns
+   the logic and fills the display's ids. On a call the keys double in
+   height and the display drops its list.
+   Blue-green is the display. Amber is "soon". Red is the mic and urgent
+   unread and nothing else: the ON AIR annunciator and the MIC key.
+   Nothing animates. No volume, output, SNAP or REC. Sizes are in vw / vh:
+   the Fire lays the page out at 961x601. */
+:root {
+    --face: #0b0c0d;
+    --face-hi: #1a1c1f;
+    --print: #c9ccd1;
+    --print-dim: #7d828a;
+    --glass: #030807;
+    --v: #6ff7e8;                    /* the VFD's blue-green */
+    --v-dim: #2c8f86;
+    --ghost: rgba(111, 247, 232, 0.075);
+    --amber: #ffb347;
+    --red: #ff3b30;
+    --alu-hi: #e9ebed;
+    --alu: #b9bdc2;
+    --alu-lo: #878c92;
+    --ink: #16181a;
+    --dot: 'Doto', ui-monospace, Menlo, monospace;
+    --cond: 'Barlow Condensed', 'Avenir Next Condensed', 'Arial Narrow', sans-serif;
+    --small: max(11px, 1.15vw);
+    --gap: 10px;
+    --ctl: 15vh;
+    --big: 13vh;
+}
+body[data-mode="soon"] { --acc: var(--amber); }
+body[data-mode="live"] { --ctl: 30vh; --big: 11vh; }
+body[data-mode="eod"] { --ctl: 12vh; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; }
+/* the faceplate: black, brushed left to right */
+body { color: var(--print); font-family: var(--cond); font-weight: 600; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0, rgba(255, 255, 255, 0.022) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px), linear-gradient(180deg, var(--face-hi) 0%, var(--face) 22%, var(--face) 100%); }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 4px var(--red); opacity: 0; }
+body.live .frame { opacity: 1; }
+.print { font-size: var(--small); letter-spacing: 0.2em; color: var(--print-dim); text-transform: uppercase; white-space: nowrap; }
+
+.deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 34px minmax(0, 1fr) 7.6vh var(--ctl); gap: var(--gap); }
+
+/* ---- the print along the top of the faceplate ---- */
+.bar { display: flex; align-items: center; gap: 1.6vw; min-width: 0; font-size: 12px; letter-spacing: 0.2em; color: var(--print-dim); text-transform: uppercase; white-space: nowrap; border-bottom: 1px solid #2a2d31; }
+.bar .mark { align-self: stretch; display: flex; align-items: center; color: var(--print); font-weight: 700; letter-spacing: 0.3em; cursor: pointer; }
+.bar .mark::after { content: '\25BE'; margin-left: 6px; color: var(--v); }
+.bar .spacer { flex: 1; }
+.link { display: flex; align-items: center; gap: 7px; }
+.link::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--v); box-shadow: 0 0 5px var(--v); }
+body.lost .link { color: var(--amber); }
+body.lost .link::before { background: var(--amber); box-shadow: 0 0 5px var(--amber); }
+
+/* ---- the display: smoked glass, a fine mesh, glowing segments ---- */
+.vfd { position: relative; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 1vh; padding: 1.4vh 1.6vw 1.2vh; overflow: hidden; border-radius: 0.8vh; background: var(--glass); color: var(--v); box-shadow: inset 0 0 0 2px #000, inset 0 0 2.4vw rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.12); text-shadow: 0 0 0.3em rgba(111, 247, 232, 0.55); }
+/* the grid mesh in front of the phosphor */
+.vfd::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.3) 0, rgba(0, 0, 0, 0.3) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px), repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0, rgba(0, 0, 0, 0.16) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px); }
+body.lost .vfd { color: var(--v-dim); }
+
+/* annunciators: every one is always there; the lit ones glow */
+.anns { display: flex; align-items: center; gap: 1.1vw; min-width: 0; flex-wrap: wrap; }
+.ann { font-size: 2.1vh; font-weight: 700; letter-spacing: 0.14em; line-height: 1; color: var(--ghost); text-shadow: none; white-space: nowrap; text-transform: uppercase; }
+.ann.on { color: var(--v); text-shadow: 0 0 0.3em rgba(111, 247, 232, 0.55); }
+.ann.box { padding: 0.3vh 0.7vw 0.2vh; box-shadow: inset 0 0 0 2px currentColor; }
+.ann.warn.on { color: var(--amber); text-shadow: 0 0 0.3em rgba(255, 179, 71, 0.6); }
+.anns .push { margin-left: auto; }
+#aAIR { color: rgba(255, 59, 48, 0.1); }
+body.live #aAIR { color: var(--red); text-shadow: 0 0 0.4em rgba(255, 59, 48, 0.8); }
+body:not(.live) #aMUTE { color: var(--v); text-shadow: 0 0 0.3em rgba(111, 247, 232, 0.55); }
+
+/* the three columns */
+.main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2.4vw; align-items: center; min-height: 0; min-width: 0; }
+.seven { display: block; flex: none; }
+.seven .gh { fill: var(--ghost); }
+.seven .lt { fill: currentColor; }
+.count { display: flex; flex-direction: column; gap: 0.8vh; }
+.count .lbls { display: flex; gap: 1vw; }
+.count .lbls .ann:not(.on) { display: none; }
+.count .row7 { display: flex; align-items: flex-end; gap: 0.6vw; }
+.count .unit { padding-bottom: 0.6vh; font-size: 2.4vh; font-weight: 700; letter-spacing: 0.14em; }
+body[data-mode="soon"] .count { color: var(--amber); text-shadow: 0 0 0.3em rgba(255, 179, 71, 0.6); }
+body[data-mode="soon"] .count .ann.on { color: var(--amber); text-shadow: inherit; }
+
+/* the meeting in focus, in dot-matrix characters (filled by B.stage) */
+.mode { display: none; flex-direction: column; gap: 0.6vh; min-width: 0; min-height: 0; overflow: hidden; }
+body[data-mode="free"] .m-free, body[data-mode="soon"] .m-soon, body[data-mode="live"] .m-live, body[data-mode="eod"] .m-eod { display: flex; }
+.title { font-family: var(--dot); font-weight: 900; font-size: 5.2vh; line-height: 1.02; letter-spacing: 0.01em; text-transform: uppercase; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { font-family: var(--dot); font-weight: 700; font-size: 2.9vh; line-height: 1.1; color: var(--v-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
+.who { font-family: var(--dot); font-weight: 700; font-size: 2.6vh; line-height: 1.15; color: var(--v-dim); text-shadow: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.who b { color: var(--v); font-weight: 900; }
+.tags { display: flex; gap: 0.8vw; flex-wrap: wrap; }
+.tags:empty, .also:empty { display: none; }
+.tag { padding: 0.2vh 0.7vw 0.1vh; font-size: 2vh; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; }
+.tag.warn { color: var(--amber); box-shadow: inset 0 0 0 2px var(--amber); text-shadow: 0 0 0.3em rgba(255, 179, 71, 0.6); }
+.tag.soft { color: var(--v-dim); box-shadow: inset 0 0 0 2px var(--v-dim); text-shadow: none; }
+.also { display: flex; align-items: center; gap: 0.8vw; min-width: 0; font-family: var(--dot); font-weight: 700; font-size: 2.5vh; color: var(--amber); text-shadow: 0 0 0.3em rgba(255, 179, 71, 0.5); }
+.also .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also .txt b { margin-right: 0.6vw; font-family: var(--cond); font-size: 2vh; letter-spacing: 0.14em; text-transform: uppercase; }
+.also .txt i { font-style: normal; font-weight: 900; }
+.also .go { flex: none; padding: 0.3vh 0.9vw 0.2vh; box-shadow: inset 0 0 0 2px var(--amber); font-family: var(--cond); font-weight: 700; font-size: 2vh; letter-spacing: 0.14em; color: var(--amber); white-space: nowrap; }
+.stats { display: flex; gap: 1.8vw; flex-wrap: wrap; font-family: var(--dot); font-weight: 700; font-size: 2.7vh; color: var(--v-dim); text-shadow: none; white-space: nowrap; }
+.stats b { font-weight: 900; color: var(--v); }
+
+/* the clock and the four counters */
+.right { display: flex; flex-direction: column; align-items: flex-end; gap: 1.4vh; }
+.clk { display: flex; align-items: flex-end; gap: 0.5vw; }
+.clk .ap { display: flex; flex-direction: column; gap: 0.4vh; padding-bottom: 0.4vh; }
+.ctrs { display: grid; grid-template-columns: repeat(2, auto); gap: 0.8vh 1.6vw; }
+.sig { display: flex; align-items: baseline; justify-content: flex-end; gap: 0.6vw; color: var(--v-dim); text-shadow: none; white-space: nowrap; }
+.sig b { font-size: 2vh; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.sig .c { min-width: 1.3em; text-align: right; font-family: var(--dot); font-weight: 900; font-size: 3.8vh; line-height: 0.9; }
+.sig .c:empty::before { content: '0'; opacity: 0.4; }
+.sig.attention { color: var(--v); text-shadow: 0 0 0.3em rgba(111, 247, 232, 0.55); }
+.sig.urgent { color: var(--red); text-shadow: 0 0 0.4em rgba(255, 59, 48, 0.7); }
+.sig.unreadable .c { font-size: 0; }
+.sig.unreadable .c::after { content: '--'; font-size: 3.8vh; opacity: 0.4; }
+.sig:active { opacity: 0.6; }
+
+/* the day: a row of segments */
+.day { min-width: 0; }
+.day .track { position: relative; height: 3vh; background: var(--ghost); overflow: hidden; }
+.day .ev { position: absolute; top: 0; bottom: 0; background: var(--v-dim); }
+.day .ev.tent { background: repeating-linear-gradient(0deg, var(--v-dim) 0, var(--v-dim) 2px, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0) 5px); }
+.day .ev.nxt { background: var(--v); box-shadow: 0 0 0.8vw rgba(111, 247, 232, 0.6); }
+.day .ev.cur { background: #fff; box-shadow: 0 0 0.8vw rgba(255, 255, 255, 0.7); }
+.day .ev.l0 { bottom: 54%; } .day .ev.l1 { top: 54%; }
+.day .past { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(3, 8, 7, 0.62); }
+.day .now { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--amber); box-shadow: 0 0 0.6vw var(--amber); }
+/* cut the row into segments, the way the glass is patterned */
+.day .track::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) calc(2.5% - 2px), var(--glass) calc(2.5% - 2px), var(--glass) 2.5%); }
+.day .hours { position: relative; height: 13px; margin-top: 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--v-dim); text-shadow: none; }
+.day .hours span { position: absolute; transform: translateX(-50%); }
+.figs { display: flex; gap: 1.8vw; margin-bottom: 0.5vh; font-size: 2vh; font-weight: 700; letter-spacing: 0.14em; color: var(--v-dim); text-shadow: none; white-space: nowrap; text-transform: uppercase; }
+.figs b { color: var(--v); }
+.figs #dDate { margin-right: auto; }
+
+/* what follows */
+.rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.4vw; min-width: 0; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.9vw; align-items: baseline; white-space: nowrap; font-family: var(--dot); font-weight: 700; font-size: 2.7vh; line-height: 1.25; }
+.row b { font-weight: 700; color: var(--v-dim); text-shadow: none; }
+.row span { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
+.row em { font-style: normal; font-family: var(--cond); font-size: 1.8vh; letter-spacing: 0.12em; color: var(--v-dim); text-shadow: none; text-transform: uppercase; }
+body[data-mode="live"] .rows { display: none; }
+
+/* the incoming-call banner is redundant here: "soon" is the same job */
+.call { display: none !important; }
+
+/* ---- the transport strip: the track in a second small display, and the keys ---- */
+.strip { display: flex; align-items: stretch; gap: 0.7vw; min-width: 0; }
+.np { flex: 1; min-width: 0; display: flex; align-items: center; gap: 1vw; padding: 0 1.2vw; border-radius: 0.6vh; background: var(--glass); color: var(--v); font-family: var(--dot); font-weight: 700; white-space: nowrap; cursor: pointer; box-shadow: inset 0 0 0 2px #000, 0 1px 0 rgba(255, 255, 255, 0.12); text-shadow: 0 0 0.3em rgba(111, 247, 232, 0.5); }
+.np .lab { font-family: var(--cond); font-size: 2vh; letter-spacing: 0.14em; color: var(--v-dim); text-shadow: none; }
+.np b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 900; font-size: 3vh; text-transform: uppercase; }
+.np span.ar { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.4vh; color: var(--v-dim); text-shadow: none; text-transform: uppercase; }
+/* small keys: black anodised, like the faceplate */
+.sk { flex: none; width: 6vw; display: flex; align-items: center; justify-content: center; font-size: 2.8vh; color: var(--print); border-radius: 0.6vh; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0, rgba(255, 255, 255, 0.03) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px), linear-gradient(180deg, #33373c 0%, #1c1e21 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px #4a4f56, 0 3px 0 #000; }
+.sk:active { transform: translateY(2px); box-shadow: 0 1px 0 #000; }
+/* JOIN: a key that is only there when there is something to join */
+.joinslot { display: flex; }
+.joinslot:empty { display: none; }
+.joinslot .go { width: 17vw; display: flex; align-items: center; justify-content: center; border-radius: 0.6vh; background: var(--v); color: #031413; font-weight: 700; font-size: 3.4vh; letter-spacing: 0.3em; box-shadow: 0 0 1.6vw rgba(111, 247, 232, 0.45), 0 3px 0 #000; }
+body[data-mode="soon"] .joinslot .go { width: 30vw; background: var(--amber); color: #1a0f00; box-shadow: 0 0 2vw rgba(255, 179, 71, 0.5), 0 3px 0 #000; }
+.joinslot .go:active { transform: translateY(2px); }
+
+/* ---- the three keys: black anodised, silver print, a pilot lamp each ---- */
+.controls { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--gap); min-height: 0; }
+.key { position: relative; display: flex; align-items: center; justify-content: center; gap: 1.2vw; min-width: 0; overflow: hidden; color: var(--print); border-radius: 0.9vh; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0, rgba(255, 255, 255, 0.03) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px), linear-gradient(180deg, #33373c 0%, #1c1e21 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px #4a4f56, 0 5px 0 #000; transition: transform 0.06s; }
+.key:active { transform: translateY(3px); }
+.key i { font-size: 5.4vh; }
+.key .txt { display: flex; flex-direction: column; gap: 0.3vh; min-width: 0; text-align: left; }
+.key .name { font-size: 3.8vh; font-weight: 700; letter-spacing: 0.1em; line-height: 1; white-space: nowrap; }
+.key .hint { font-size: 12px; font-weight: 600; letter-spacing: 0.2em; color: var(--print-dim); text-transform: uppercase; white-space: nowrap; }
+/* a pilot lamp in the corner of each key */
+.key .pilot { position: absolute; top: 1.2vh; left: 1.2vw; width: 1vw; height: 1vw; border-radius: 50%; background: #2a2d31; box-shadow: inset 0 0 0 1px #000; }
+#mic.safe { color: var(--v); }
+#mic.safe .hint { color: var(--v-dim); }
+#mic.safe .pilot { background: var(--v); box-shadow: 0 0 0.8vw var(--v), inset 0 0 0 1px #000; }
+body[data-mode="live"] .key { flex-direction: column; gap: 1vh; }
+body[data-mode="live"] .key i { font-size: 9vh; }
+body[data-mode="live"] .key .txt { text-align: center; align-items: center; }
+body[data-mode="live"] .key .name { font-size: 5vh; }
+#mic.hot, #talk.hot { color: #fff; background: var(--red); box-shadow: inset 0 1px 0 #ff9a94, 0 5px 0 #000, 0 0 3vw rgba(255, 59, 48, 0.45); }
+#mic.hot .hint, #talk.hot .hint { color: rgba(255, 255, 255, 0.9); }
+#mic.hot .pilot, #talk.hot .pilot { background: #fff; box-shadow: 0 0 0.8vw #fff; }
+#talk.hot { transform: translateY(3px); }
+/* camera on: the pilot lamp, the legend and a ring go amber */
+#cam.hot .pilot { background: var(--amber); box-shadow: 0 0 0.9vw var(--amber), inset 0 0 0 1px #000; }
+#cam.hot { color: var(--amber); box-shadow: inset 0 0 0 2px var(--amber), 0 5px 0 #000; }
+#cam.hot .hint { color: var(--amber); }
+
+/* ---- sheets: playlists and the design switcher (board-core.js) ---- */
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: rgba(0, 0, 0, 0.88); display: none; align-items: center; justify-content: center; }
+.sheet.open { display: flex; }
+.sheet .box { width: 50vw; max-width: 90vw; max-height: 88vh; overflow-y: auto; padding: 14px; border-radius: 0.8vh; background: var(--glass); color: var(--v); box-shadow: inset 0 0 0 2px #000, 0 0 0 1px #2a2d31; }
+.sheet .box .label { display: block; margin-bottom: 8px; font-size: var(--small); letter-spacing: 0.2em; color: var(--v-dim); text-transform: uppercase; }
+.sheet .pl { display: block; width: 100%; text-align: left; height: 7.6vh; padding: 0 12px; font-family: var(--dot); font-weight: 900; font-size: 3.2vh; color: var(--v); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet .pl.sub { padding-left: 40px; }
+.sheet .pl:active, .sheet .pl.cur { background: var(--v); color: #031413; }
+.sheet .pl small { font-family: var(--cond); font-size: 12px; letter-spacing: 0.14em; color: var(--v-dim); margin-left: 10px; }
+.sheet .pl.cur small, .sheet .pl:active small { color: #031413; }
+</style>
+</head>
+<body data-mode="free">
+<div class="frame"></div>
+<div class="call" id="call"><span id="callWhen"></span><b id="callTitle"></b><button id="callJoin"></button></div>
+
+<div class="deck">
+    <header class="bar">
+        <span class="mark">GEEKSPOONS</span>
+        <span>Desk Display GS-900</span>
+        <span class="spacer"></span>
+        <span id="date"></span>
+        <span id="wx" style="color:var(--print)"></span>
+        <span id="batt"></span>
+        <span class="link"><span id="linkText">LINKED</span></span>
+    </header>
+
+    <section class="vfd">
+        <div class="anns">
+            <span class="ann box" id="aMUTE">MIC MUTED</span>
+            <span class="ann box" id="aAIR">ON AIR</span>
+            <span class="ann" id="aCALL">ON CALL</span>
+            <span class="ann" id="aCAM">CAMERA</span>
+            <span class="ann warn" id="aTENT">NOT ACCEPTED</span>
+            <span class="ann warn" id="aX2">DOUBLE BOOKED</span>
+            <span class="ann warn" id="aHARD">HARD STOP</span>
+            <span class="ann push" id="aPLAY">PLAY</span>
+        </div>
+
+        <div class="main">
+            <div class="count">
+                <div class="lbls">
+                    <span class="ann" id="lFREE">FREE FOR</span><span class="ann" id="lIN">STARTS IN</span><span class="ann" id="lLATE">STARTED, NOT JOINED</span>
+                    <span class="ann" id="lLEFT">TIME LEFT</span><span class="ann" id="lCALL">ON A CALL FOR</span><span class="ann" id="lDONE">DONE FOR THE DAY</span><span class="ann" id="lCLEAR">FREE ALL DAY</span>
+                </div>
+                <div class="row7"><div id="cnt"></div><span class="unit" id="cntUnit"></span></div>
+            </div>
+
+            <div>
+                <div class="mode m-free">
+                    <div class="meta" id="nWhen"></div>
+                    <div class="title" id="nTitle"></div>
+                    <div class="who" id="nWho"></div>
+                    <div class="also" id="nAlso"></div>
+                    <div class="also" id="fNow"></div>
+                </div>
+                <div class="mode m-soon">
+                    <div class="title" id="sTitle"></div>
+                    <div class="who" id="sWho"></div>
+                    <div class="also" id="sAlso"></div>
+                </div>
+                <div class="mode m-live" id="mLive">
+                    <div class="title" id="lTitle"></div>
+                    <div class="who" id="lWho"></div>
+                    <div class="also" id="lAlso"></div>
+                    <div class="meta"><span id="aLabel"></span>: <span id="aTitle"></span> <span id="aWhen"></span></div>
+                </div>
+                <div class="mode m-eod">
+                    <div class="meta" id="tomLabel"></div>
+                    <div class="stats"><span>FIRST <b id="tFirst">&ndash;</b></span><span><b id="tCount">&ndash;</b> MEETINGS</span><span><b id="tHours">&ndash;</b> BOOKED</span><span>GAP <b id="tGap">&ndash;</b></span></div>
+                    <div class="who" id="eodToday"></div>
+                </div>
+            </div>
+
+            <div class="right">
+                <div class="clk"><div id="clock"></div><div class="ap"><span class="ann" id="aAM">AM</span><span class="ann" id="aPM">PM</span></div></div>
+                <div class="ctrs">
+                    <button class="sig" data-sig="outlookweb" data-act="app_outlookweb"><b>Mail</b><span class="c"></span></button>
+                    <button class="sig" data-sig="teams" data-act="app_teams"><b>Teams</b><span class="c"></span></button>
+                    <button class="sig" data-sig="slack" data-act="app_slack"><b>Slack</b><span class="c"></span></button>
+                    <button class="sig" data-sig="messages" data-act="app_messages"><b>Msgs</b><span class="c"></span></button>
+                </div>
+            </div>
+        </div>
+
+        <div class="day">
+            <div class="figs"><span id="dDate"></span><span><b id="dCount">&ndash;</b> MEETINGS</span><span><b id="dBooked">&ndash;</b> BOOKED</span><span>LONGEST GAP <b id="dGap">&ndash;</b></span></div>
+            <div class="track" id="dayTrack"></div>
+            <div class="hours" id="dayHours"></div>
+        </div>
+        <div class="rows" id="dRows"></div>
+    </section>
+
+    <div class="strip">
+        <div class="np" id="plOpen"><span class="lab">NOW PLAYING</span><b id="track">—</b><span class="ar" id="artist"></span></div>
+        <button class="sk" data-act="spotify_prev"><i class="ph-bold ph-skip-back"></i></button>
+        <button class="sk" data-act="spotify_playpause"><i class="ph-bold ph-play" id="playIcon"></i></button>
+        <button class="sk" data-act="spotify_next"><i class="ph-bold ph-skip-forward"></i></button>
+        <span class="joinslot" id="kJoin"></span>
+    </div>
+
+    <footer class="controls">
+        <button class="key safe" id="mic"><span class="pilot"></span><i class="ph-bold ph-microphone-slash" id="micIcon"></i><span class="txt"><span class="name" id="micName">MIC MUTED</span><span class="hint" id="micHint">tap to go live</span></span></button>
+        <button class="key" id="talk"><span class="pilot"></span><i class="ph-bold ph-hand-tap"></i><span class="txt"><span class="name">PUSH TO TALK</span><span class="hint">hold</span></span></button>
+        <button class="key" id="cam"><span class="pilot"></span><i class="ph-bold ph-video-camera-slash" id="camIcon"></i><span class="txt"><span class="name" id="camName">CAMERA</span><span class="hint" id="camHint">off</span></span></button>
+    </footer>
+</div>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+// The display's text is filled by B.stage (board-core.js). This file draws
+// the seven-segment digits, lights the annunciators and keeps the JOIN key.
+const B = Board, $ = B.$, pad = B.pad;
+
+// ---------------------------------------------------------------- seven segments
+// Upright, with unlit segments left visible as ghosts: that is the display.
+const SW = 56, SH = 100, ST = 6.5, SG = 2.2, SP = 13, CW = 18, VBH = 104;
+const pt = (x, y) => x.toFixed(1) + ' ' + y.toFixed(1);
+const hseg = (y, a, b) => [[a + SG, y], [a + SG + ST, y - ST], [b - SG - ST, y - ST], [b - SG, y], [b - SG - ST, y + ST], [a + SG + ST, y + ST]];
+const vseg = (x, a, b) => [[x, a + SG], [x + ST, a + SG + ST], [x + ST, b - SG - ST], [x, b - SG], [x - ST, b - SG - ST], [x - ST, a + SG + ST]];
+const X0 = ST, X1 = SW - ST, Y0 = ST, YM = SH / 2, Y1 = SH - ST;
+const SEG = { a: hseg(Y0, X0, X1), b: vseg(X1, Y0, YM), c: vseg(X1, YM, Y1), d: hseg(Y1, X0, X1), e: vseg(X0, YM, Y1), f: vseg(X0, Y0, YM), g: hseg(YM, X0, X1) };
+const DIG = { '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', '-': 'g', ' ': '' };
+const poly = (pts, ox) => 'M' + pts.map(p => pt(p[0] + ox, p[1])).join('L') + 'Z';
+function seven(str, hVh) {
+    let x = 2, ghost = '', lit = '';
+    for (const ch of str) {
+        if (ch === ':') { const cx = x + CW / 2, r = 5.5; [32, 68].forEach(cy => { lit += poly([[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]], 0); }); x += CW + SP; continue; }
+        const on = DIG[ch] || '';
+        for (const k of 'abcdefg') { const p = poly(SEG[k], x); if (on.indexOf(k) >= 0) lit += p; else ghost += p; }
+        x += SW + SP;
+    }
+    const w = Math.ceil(x - SP + 4);
+    return '<svg class="seven" viewBox="0 0 ' + w + ' ' + VBH + '" style="height:' + hVh + 'vh;width:' + (hVh * w / VBH).toFixed(2) + 'vh" aria-hidden="true"><path class="gh" d="' + ghost + '"/><path class="lt" d="' + lit + '"/></svg>';
+}
+const clockOf = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return s >= 3600 ? [Math.min(99, Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)), 'HR MIN'] : [pad(Math.floor(s / 60)) + ':' + pad(s % 60), 'MIN SEC']; };
+const ann = (id, on) => { const el = $(id); if (el && el.classList.contains('on') !== !!on) el.classList.toggle('on', !!on); };
+
+B.render = (now) => {
+    const v = B.stage(now), ag = v.ag, t = now.getTime(), h = now.getHours();
+    const size = (name) => parseFloat(getComputedStyle(document.body).getPropertyValue(name)) || 10;
+
+    // The clock.
+    B.setHTML($('clock'), seven((h % 12 < 10 && h % 12 !== 0 ? ' ' : '') + (h % 12 || 12) + ':' + pad(now.getMinutes()), 7));
+    ann('aAM', h < 12); ann('aPM', h >= 12);
+
+    // The count that matters in this mode, and the annunciator that names it.
+    let which = 'lCLEAR', r = ['--:--', ''];
+    if (v.mode === 'live' && ag.cur) { which = 'lLEFT'; r = clockOf(ag.left); }
+    else if (v.mode === 'live') { which = 'lCALL'; r = clockOf(ag.callSince ? t - ag.callSince : 0); }
+    else if (ag.late) { which = 'lLATE'; r = clockOf(t - new Date(ag.late.start).getTime()); }
+    else if (v.mode === 'soon') { which = 'lIN'; r = clockOf(ag.until); }
+    else if (v.mode === 'eod') { which = 'lDONE'; }
+    else if (ag.nxt && new Date(ag.nxt.start).toDateString() === now.toDateString()) { which = 'lFREE'; r = clockOf(ag.until); }
+    ['lFREE', 'lIN', 'lLATE', 'lLEFT', 'lCALL', 'lDONE', 'lCLEAR'].forEach(id => ann(id, id === which));
+    B.setHTML($('cnt'), seven(r[0], size('--big')));
+    B.setText('cntUnit', r[1]);
+
+    // The flags along the top.
+    const focus = ag.cur || ag.late || ag.nxt;
+    ann('aCALL', v.mode === 'live');
+    ann('aCAM', $('cam').classList.contains('hot'));
+    ann('aTENT', focus && focus.tentative);
+    ann('aX2', (ag.cur || ag.late ? ag.curAlso : ag.nxtAlso).length > 0);
+    ann('aHARD', ag.cur && ag.nxt && new Date(ag.nxt.start).getTime() - new Date(ag.cur.end).getTime() <= 5 * 60e3);
+    ann('aPLAY', document.body.classList.contains('player-on'));
+
+    // JOIN: a key that is only there when there is something to join.
+    const stale = ag.cur && t - new Date(ag.cur.start).getTime() > 10 * 60e3;
+    B.setHTML($('kJoin'), focus && !stale ? B.joinBtn(focus, now, 'JOIN') : '');
+};
+B.start();
+</script>
+</body>
+</html>
