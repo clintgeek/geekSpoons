@@ -11,7 +11,9 @@
 // The shape matches scripts/calendar_ics.js, plus the fields the published
 // feed never had: availability, organizer and attendees.
 //
-// Built and installed by helper/build.sh. Runs as a LaunchAgent.
+// It also pushes the next few days to GeekSuite when a URL and token are
+// set (push.swift). Built and installed by helper/build.sh. Runs as a
+// LaunchAgent.
 
 import EventKit
 import Foundation
@@ -98,6 +100,7 @@ func describe(_ e: EKEvent) -> [String: Any] {
         "free": avail == "free",
         "tentative": avail == "tentative",
     ]
+    for (k, v) in identity(e) { d[k] = v }
     if let o = e.organizer { d["organizer"] = personName(o); d["mine"] = o.isCurrentUser }
     let people = (e.attendees ?? []).filter { $0.participantType != .room && $0.participantType != .resource }
     if !people.isEmpty {
@@ -123,7 +126,7 @@ func declinedByMe(_ e: EKEvent) -> Bool {
     return (e.attendees ?? []).contains { $0.isCurrentUser && $0.participantStatus == .declined }
 }
 
-func refresh() {
+func refresh(push doPush: Bool = false) {
     let now = Date()
     let cal = Calendar.current
     let startOfToday = cal.startOfDay(for: now)
@@ -156,12 +159,13 @@ func refresh() {
     out["available"] = selected != nil
     out["schedule"] = schedule
     write(out)
+    if doPush { push(calendars: cals) }
 }
 
 var pending: DispatchWorkItem?
 func scheduleRefresh() {
     pending?.cancel()
-    let w = DispatchWorkItem { refresh() }
+    let w = DispatchWorkItem { refresh(push: true) }
     pending = w
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: w)
 }
@@ -174,9 +178,12 @@ store.requestFullAccessToEvents { granted, error in
             return
         }
         log("calendar access granted")
-        refresh()
+        refresh(push: true)
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in scheduleRefresh() }
-        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in refresh() }
+        // The file is rewritten every minute; the push goes every third minute
+        // and on every change, so a quiet server means the Mac is away.
+        var ticks = 0
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in ticks += 1; refresh(push: ticks % 3 == 0) }
     }
 }
 RunLoop.main.run()

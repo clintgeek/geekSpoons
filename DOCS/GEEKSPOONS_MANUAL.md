@@ -773,3 +773,15 @@ Hammerspoon has no calendar permission, so a small background app holds it.
 - Shared pieces any design can use (all in `board-core.js`): the day at a glance in every mode (`#dDate #dCount #dBooked #dGap #dRows` and the strip in `#dayTrack` / `#dayHours`, filled by `B.stage`); weather in parts (`#wxTemp #wxCond #wxRain #wxFeels #wxWind #wxHum #wxHiLo`); `body.player-off` when Spotify is closed and `body.player-on` while it plays; and `.unreadable` on a `[data-sig]` whose app cannot be read.
 
 - Design rule for themed boards: theme the presentation, not the data. A theme supplies materials, type, hardware and controls; the schedule stays a schedule, a meeting stays a meeting and labels stay plain. Do not rename data into the theme's vocabulary or draw it as a metaphor that has to be decoded, and do not add instruments that have no real reading behind them. A marine-electronics board (Helm) was built, broke this rule with a fish-finder chart, waypoints and engine gauges, and was removed.
+
+## Calendar push to GeekSuite (helper)
+
+The helper can send the next three days of the work calendar to a GeekSuite endpoint, so the tablet's note app knows what meeting is on. Source: `helper/push.swift`.
+
+- **Off by default.** It sends only when the Mac's git-ignored `.env` has both `GEEKSUITE_CALENDAR_URL` (the full https endpoint) and `GEEKSUITE_CALENDAR_TOKEN`. With either missing nothing leaves the Mac, and `helper.log` says so in one line.
+- **When:** on every calendar change and every three minutes. Each push replaces the server's view of the window, so a missed or repeated push is harmless; there is no queue and no faster retry.
+- **Window:** start of today to start of the day three days out, local time.
+- **Preview:** the exact payload is also written to `~/Library/Application Support/GeekSpoons/push-preview.json` (owner-only), whether or not sending is on.
+- **Identity fields**, also present in `calendar.json`: `id` (external identifier plus the original slot), `seriesId` (external identifier, for an ordinary occurrence of a recurring meeting only), `seriesKey` (hash of title plus organiser email), `detached`, `occurrence`. A moved or edited occurrence loses its series identifier in EventKit, which is why `seriesKey` exists.
+- **Push-only fields:** `response`, `calendar`, `location`, `organizer` with email, and `attendees` (name, email, status, `me`), capped at 50 with `attendeesTruncated`.
+- The token is never logged. The shape was agreed with the server side in the shared channel file on `server` at `~/geek-channel/hammerspoon-calendar.md`.
