@@ -151,12 +151,18 @@ func push(calendars cals: [EKCalendar]) {
     req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     req.httpBody = body
     let count = events.count
-    URLSession.shared.dataTask(with: req) { _, resp, err in
+    URLSession.shared.dataTask(with: req) { data, resp, err in
         DispatchQueue.main.async {
             pushInFlight = false
             if let err = err { notePush("push failed: \(err.localizedDescription)"); return }
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            notePush((200..<300).contains(code) ? "push ok: HTTP \(code), \(count) events" : "push refused: HTTP \(code)")
+            if (200..<300).contains(code) { notePush("push ok: HTTP \(code), \(count) events"); return }
+            // A 400 names the first bad field (a path such as events[3].start,
+            // never meeting content). Log that much and nothing else of the body.
+            var why = ""
+            if code == 400, let data = data, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let e = obj["error"] as? [String: Any], let m = e["message"] as? String { why = ": " + String(m.prefix(160)) }
+            notePush("push refused: HTTP \(code)\(why)")
         }
     }.resume()
 }
