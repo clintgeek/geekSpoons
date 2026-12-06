@@ -234,6 +234,9 @@ func push(calendars cals: [EKCalendar]) {
         notePush("push off: GEEKSUITE_CALENDAR_URL (https) and GEEKSUITE_CALENDAR_TOKEN are not both set")
         return
     }
+    // Without the owner's address, meetings he declined cannot be filtered
+    // out. Do not send a degraded picture: skip, and the dashboard says why.
+    if !ownerKnown { notePush("push skipped: owner address unknown"); return }
     // The events alone, sorted, as a fingerprint: has anything changed since a refusal?
     let print = (try? JSONSerialization.data(withJSONObject: list, options: [.sortedKeys])).map { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() } ?? ""
     if let until = holdUntil, now < until, token == holdToken, (syncCode == 401 || syncCode == 403 || syncCode == 429 || print == holdPrint) { return }
