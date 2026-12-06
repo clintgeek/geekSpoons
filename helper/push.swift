@@ -46,12 +46,15 @@ func email(_ p: EKParticipant) -> String? {
 // EventKit's isCurrentUser cannot be trusted on this Exchange account: measured
 // over 296 events it flagged ten different addresses, 38 times out of 44 on
 // somebody else, and never on an organiser. So the owner is found by address:
-// GEEKSPOONS_OWNER_EMAILS in .env if set (comma separated), otherwise the one
-// address that is on nearly every event and far ahead of the next.
+// GEEKSPOONS_OWNER_EMAILS in .env (comma separated) is the recommended setup.
+// Without it, the fallback is the one address that is on nearly every event
+// in the whole 45-day query and far ahead of the next; a quiet stretch can
+// leave that undecided, which is reported, not guessed.
 var ownerEmails = Set<String>()
 func learnOwner(from events: [EKEvent]) {
     if let fixed = envValue("GEEKSPOONS_OWNER_EMAILS") {
         ownerEmails = Set(fixed.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty })
+        ownerKnown = !ownerEmails.isEmpty
         return
     }
     var seen: [String: Int] = [:], n = 0
@@ -64,9 +67,19 @@ func learnOwner(from events: [EKEvent]) {
     }
     let ranked = seen.sorted { $0.value > $1.value }
     guard n >= 10, let top = ranked.first, Double(top.value) >= 0.8 * Double(n),
-          ranked.count < 2 || Double(top.value) >= 1.5 * Double(ranked[1].value) else { ownerEmails = []; return }
+          ranked.count < 2 || Double(top.value) >= 1.5 * Double(ranked[1].value) else {
+        ownerEmails = []
+        // Without the owner, "declined by me" cannot be applied. Say so where it will be seen.
+        ownerKnown = n == 0
+        if n > 0 { noteOwner("owner address unknown: set GEEKSPOONS_OWNER_EMAILS in .env") }
+        return
+    }
     ownerEmails = [top.key]
+    ownerKnown = true
 }
+var ownerKnown = true
+var lastOwnerNote = ""
+func noteOwner(_ s: String) { if s != lastOwnerNote { lastOwnerNote = s; log(s) } }
 func isOwner(_ p: EKParticipant) -> Bool { email(p).map { ownerEmails.contains($0) } ?? false }
 
 // ---------------------------------------------------------------- identity
@@ -98,7 +111,9 @@ func seriesKey(_ e: EKEvent) -> String {
 ///               own identifier + ":" + start for a one-off
 func identity(_ e: EKEvent) -> [String: Any] {
     let ext = e.calendarItemExternalIdentifier ?? e.calendarItemIdentifier
-    let base = ext.split(separator: "/", maxSplits: 1).first.map(String.init) ?? ext
+    // Only the exact "/RID=<digits>" suffix is removed. Any other identifier,
+    // slash or not, is left whole.
+    let base = ext.replacingOccurrences(of: "/RID=[0-9]+$", with: "", options: .regularExpression)
     let recurring = e.hasRecurrenceRules || e.isDetached
     let slot = iso.string(from: e.occurrenceDate ?? e.startDate)
     return [
@@ -171,13 +186,13 @@ func pushEvent(_ e: EKEvent) -> [String: Any] {
 // What happened last, for the dashboard: calendar.json carries it as "sync".
 var syncState = "off", syncCode = 0, syncAt: Date?, syncOkAt: Date?
 func syncStatus() -> [String: Any] {
-    var s: [String: Any] = ["state": syncState, "code": syncCode]
+    var s: [String: Any] = ["state": syncState, "code": syncCode, "ownerKnown": ownerKnown]
     if let a = syncAt { s["at"] = iso.string(from: a) }
     if let o = syncOkAt { s["okAt"] = iso.string(from: o) }
     return s
 }
 // A refusal that will not fix itself is not retried every three minutes.
-//   401            wait HOLD_LONG, or until the token in .env changes
+//   401, 403       wait HOLD_LONG, or until the token in .env changes
 //   400, 413       wait HOLD_LONG, or until the events themselves change
 //   429            wait HOLD_SHORT
 //   5xx, no answer the next tick
@@ -221,7 +236,7 @@ func push(calendars cals: [EKCalendar]) {
     }
     // The events alone, sorted, as a fingerprint: has anything changed since a refusal?
     let print = (try? JSONSerialization.data(withJSONObject: list, options: [.sortedKeys])).map { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() } ?? ""
-    if let until = holdUntil, now < until, token == holdToken, (syncCode == 401 || syncCode == 429 || print == holdPrint) { return }
+    if let until = holdUntil, now < until, token == holdToken, (syncCode == 401 || syncCode == 403 || syncCode == 429 || print == holdPrint) { return }
     holdUntil = nil
     if pushInFlight { return }
     pushInFlight = true
@@ -240,7 +255,7 @@ func push(calendars cals: [EKCalendar]) {
             syncCode = code
             if (200..<300).contains(code) { syncState = "ok"; syncOkAt = syncAt; notePush("push ok: HTTP \(code), \(count) events"); return }
             syncState = code >= 500 ? "failed" : "refused"
-            if code == 401 || code == 400 || code == 413 { holdUntil = Date().addingTimeInterval(HOLD_LONG) }
+            if code == 401 || code == 403 || code == 400 || code == 413 { holdUntil = Date().addingTimeInterval(HOLD_LONG) }
             if code == 429 { holdUntil = Date().addingTimeInterval(HOLD_SHORT) }
             holdToken = token; holdPrint = print
             // A 400 names the first bad field (a path such as events[3].start,

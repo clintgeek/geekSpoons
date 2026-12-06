@@ -450,7 +450,7 @@ window.Board = (function () {
                 // design: the helper has stopped writing, or the push to GeekSuite
                 // is being refused or failing. body.syncbad lets a design colour it.
                 const nu = d.nextUp || {}, sy = nu.sync || {};
-                const trouble = nu.helperDown ? 'HELPER DOWN' : sy.state === 'refused' ? 'SYNC ' + (sy.code || 'REFUSED') : sy.state === 'failed' ? 'SYNC FAILED' : '';
+                const trouble = nu.helperDown ? 'HELPER DOWN' : sy.ownerKnown === false ? 'OWNER UNKNOWN' : sy.state === 'refused' ? 'SYNC ' + (sy.code || 'REFUSED') : sy.state === 'failed' ? 'SYNC FAILED' : '';
                 setText('linkText', trouble || 'LINKED');
                 document.body.classList.toggle('syncbad', !!trouble);
                 // A held push-to-talk owns the mic display until it is released.
