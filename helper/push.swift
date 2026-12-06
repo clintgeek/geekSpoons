@@ -154,9 +154,17 @@ func statusName(_ s: EKParticipantStatus) -> String {
 
 func pushEvent(_ e: EKEvent) -> [String: Any] {
     var d = describe(e)
+    // Join links stay on the Mac. They can carry a meeting id and passcode,
+    // and nothing on the server needs them. The same goes for a link typed
+    // into the location field.
+    d.removeValue(forKey: "joinURL")
     d["response"] = ownResponse(e)
     d["calendar"] = e.calendar.title
-    if let loc = e.location?.trimmingCharacters(in: .whitespacesAndNewlines), !loc.isEmpty { d["location"] = loc }
+    if let raw = e.location {
+        let loc = raw.replacingOccurrences(of: "https?://\\S+", with: "", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ";,<>")))
+        if !loc.isEmpty { d["location"] = loc }
+    }
     if let o = e.organizer {
         var org: [String: Any] = ["name": personName(o)]
         if let m = email(o) { org["email"] = m }
@@ -197,6 +205,9 @@ func syncStatus() -> [String: Any] {
 //   429            wait HOLD_SHORT
 //   5xx, no answer the next tick
 let HOLD_LONG = 30.0 * 60, HOLD_SHORT = 15.0 * 60
+let MIN_GAP = 30.0
+var lastPushAt = Date.distantPast
+var trailing: DispatchWorkItem?
 var holdUntil: Date?, holdToken = "", holdPrint = ""
 
 var pushInFlight = false
@@ -242,6 +253,19 @@ func push(calendars cals: [EKCalendar]) {
     if let until = holdUntil, now < until, token == holdToken, (syncCode == 401 || syncCode == 403 || syncCode == 429 || print == holdPrint) { return }
     holdUntil = nil
     if pushInFlight { return }
+    // A burst of calendar changes (a sync landing dozens of edits) must not
+    // become a burst of pushes. At most one every MIN_GAP seconds; a change
+    // that arrives sooner is sent when the gap is up, with the then-current data.
+    let since = now.timeIntervalSince(lastPushAt)
+    if since < MIN_GAP {
+        if trailing == nil {
+            let w = DispatchWorkItem { trailing = nil; push(calendars: cals) }
+            trailing = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + (MIN_GAP - since), execute: w)
+        }
+        return
+    }
+    lastPushAt = now
     pushInFlight = true
     var req = URLRequest(url: url, timeoutInterval: PUSH_TIMEOUT)
     req.httpMethod = "POST"

@@ -2,8 +2,8 @@
 # Build, sign and (re)start the GeekSpoons helper.
 #   helper/build.sh            build, install the LaunchAgent, start it
 #   helper/build.sh --no-start build only
-# Needs only the Xcode command line tools. The signature is ad-hoc (no Apple
-# ID), so macOS may ask for calendar access again after a rebuild.
+# Needs only the Xcode command line tools and no Apple ID. Signs with the
+# local "GeekSpoons Local" certificate when there is one, otherwise ad-hoc.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SUPPORT="$HOME/Library/Application Support/GeekSpoons"
@@ -15,7 +15,18 @@ LOGS="$HOME/Library/Logs/GeekSpoons"
 mkdir -p "$APP/Contents/MacOS" "$LOGS"
 swiftc -O -swift-version 5 -o "$APP/Contents/MacOS/geekspoons-helper" "$HERE"/*.swift
 cp "$HERE/Info.plist" "$APP/Contents/Info.plist"
-codesign --force --sign - "$APP"
+# Sign with the local certificate if it exists. A stable identity means macOS
+# keeps the calendar permission across rebuilds; an ad-hoc signature changes
+# every build, and the helper then waits silently behind a permission prompt.
+SIGN_ID="GeekSpoons Local"
+if security find-identity -v -p codesigning 2>/dev/null | grep -q "\"$SIGN_ID\""; then
+    codesign --force --sign "$SIGN_ID" "$APP"
+    echo "signed with $SIGN_ID"
+else
+    codesign --force --sign - "$APP"
+    echo "WARNING: no \"$SIGN_ID\" certificate in the keychain; signed ad-hoc."
+    echo "         macOS may ask for calendar access again. Watch the Mac's screen."
+fi
 echo "built $APP"
 [ "${1:-}" = "--no-start" ] && exit 0
 
