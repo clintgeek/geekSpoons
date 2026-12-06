@@ -46,8 +46,14 @@ local function finish()
     end
 end
 
+-- True when the helper has written a file before but it has gone stale: the
+-- helper has stopped (most often, macOS is waiting for calendar permission
+-- after a rebuild). The dashboard shows it, because nobody reads the log.
+local helperDown = false
+
 local function refresh()
     local fromHelper = readHelper()
+    helperDown = (fromHelper == nil) and (hs.fs.attributes(HELPER_FILE) ~= nil)
     if fromHelper then
         cachedState = fromHelper
         return
@@ -98,6 +104,7 @@ local function refresh()
 end
 
 function calendar.getStatus()
+    if type(cachedState) == "table" then cachedState.helperDown = helperDown or nil end
     return cachedState
 end
 

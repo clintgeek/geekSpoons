@@ -446,7 +446,13 @@ window.Board = (function () {
             .then(d => {
                 state.fails = 0;
                 document.body.classList.remove('lost');
-                setText('linkText', 'LINKED');
+                // The link text also carries calendar trouble, so it shows on every
+                // design: the helper has stopped writing, or the push to GeekSuite
+                // is being refused or failing. body.syncbad lets a design colour it.
+                const nu = d.nextUp || {}, sy = nu.sync || {};
+                const trouble = nu.helperDown ? 'HELPER DOWN' : sy.state === 'refused' ? 'SYNC ' + (sy.code || 'REFUSED') : sy.state === 'failed' ? 'SYNC FAILED' : '';
+                setText('linkText', trouble || 'LINKED');
+                document.body.classList.toggle('syncbad', !!trouble);
                 // A held push-to-talk owns the mic display until it is released.
                 if (!talkHeld()) setMic(d.micMuted);
                 setCam(d.camera && d.camera.inUse);

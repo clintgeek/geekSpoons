@@ -101,7 +101,7 @@ func describe(_ e: EKEvent) -> [String: Any] {
         "tentative": avail == "tentative",
     ]
     for (k, v) in identity(e) { d[k] = v }
-    if let o = e.organizer { d["organizer"] = personName(o); d["mine"] = o.isCurrentUser }
+    if let o = e.organizer { d["organizer"] = personName(o); d["mine"] = isOwner(o) }
     let people = (e.attendees ?? []).filter { $0.participantType != .room && $0.participantType != .resource }
     if !people.isEmpty {
         var acc = 0, dec = 0, tent = 0, pend = 0
@@ -113,7 +113,7 @@ func describe(_ e: EKEvent) -> [String: Any] {
             default: pend += 1
             }
         }
-        let others = people.filter { !$0.isCurrentUser }
+        let others = people.filter { !isOwner($0) }
         d["people"] = [
             "count": people.count, "accepted": acc, "declined": dec, "tentative": tent, "pending": pend,
             "names": Array(others.prefix(MAX_NAMES).map(personName)),
@@ -123,7 +123,7 @@ func describe(_ e: EKEvent) -> [String: Any] {
 }
 
 func declinedByMe(_ e: EKEvent) -> Bool {
-    return (e.attendees ?? []).contains { $0.isCurrentUser && $0.participantStatus == .declined }
+    return (e.attendees ?? []).contains { isOwner($0) && $0.participantStatus == .declined }
 }
 
 func refresh(push doPush: Bool = false) {
@@ -137,7 +137,9 @@ func refresh(push doPush: Bool = false) {
         if !work.isEmpty { cals = work }
     }
     let pred = store.predicateForEvents(withStart: startOfToday.addingTimeInterval(-86400), end: now.addingTimeInterval(HORIZON_DAYS * 86400), calendars: cals)
-    let events = store.events(matching: pred)
+    let found = store.events(matching: pred)
+    learnOwner(from: found)
+    let events = found
         .filter { $0.status != .canceled && !declinedByMe($0) }
         .sorted { $0.startDate < $1.startDate }
 
@@ -158,6 +160,7 @@ func refresh(push doPush: Bool = false) {
     var out: [String: Any] = selected.map(describe) ?? ["title": "No upcoming events"]
     out["available"] = selected != nil
     out["schedule"] = schedule
+    out["sync"] = syncStatus()
     write(out)
     if doPush { push(calendars: cals) }
 }
