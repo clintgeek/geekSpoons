@@ -161,7 +161,7 @@ func pushEvent(_ e: EKEvent) -> [String: Any] {
     d["response"] = ownResponse(e)
     d["calendar"] = e.calendar.title
     if let raw = e.location {
-        let loc = raw.replacingOccurrences(of: "https?://\\S+", with: "", options: .regularExpression)
+        let loc = raw.replacingOccurrences(of: "[A-Za-z][A-Za-z0-9+.-]*://\\S+", with: "", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ";,<>")))
         if !loc.isEmpty { d["location"] = loc }
     }
