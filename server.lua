@@ -140,7 +140,7 @@ end
 -- Ids are lowercase letters and digits only. That keeps the file names
 -- unambiguous and means no request can name a path outside this directory.
 -- /classic is the original dashboard, reachable by URL but not listed.
-local BOARD_HOME = "brief"
+local BOARD_HOME = "neon"
 
 local function readHead(file, bytes)
     local f = io.open(hs.configdir .. "/" .. file, "rb")

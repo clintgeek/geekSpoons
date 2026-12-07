@@ -66,6 +66,119 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 .deck { height: 100%; padding: 0 14px 14px; display: grid; grid-template-rows: 36px minmax(0, 1fr) 7.4vh var(--ctl); gap: var(--gap); }
 
+/* ---- agents waiting on you (board-core.js). Not there at all unless an
+   agent is waiting or a machine cannot be read. Yellow chrome, the question
+   in cyan; no red. Styled by Qwen to a spec, reviewed by Mac. ---- */
+.agents {
+  display: none;
+  align-items: center;
+  gap: 1vw;
+  min-width: 0;
+  padding: 0 1.4vw;
+  background: var(--panel);
+  font-size: 2.5vh;
+  font-weight: 600;
+  white-space: nowrap;
+  -webkit-clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+}
+body.agents-on .agents { display: flex; }
+body.agents-on .deck { grid-template-rows: 36px 6.6vh minmax(0, 1fr) 7.4vh var(--ctl); }
+.agents > * { flex: none; }
+
+.agents .dot {
+  width: 1.6vh;
+  height: 1.6vh;
+  -webkit-clip-path: polygon(0 0, 100% 0, 100% 55%, 55% 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 55% 100%, 0 100%);
+}
+.agents #agWho {
+  font-family: var(--disp);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.agents #agKind {
+  padding: 0.2vh 1vw 0.2vh 0.7vw;
+  font-family: var(--mono);
+  font-size: var(--small);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  -webkit-clip-path: polygon(0 0, 100% 0, calc(100% - 0.6vw) 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6vw) 100%, 0 100%);
+}
+.agents #agWhere {
+  max-width: 26vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: var(--small);
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+.agents #agQ {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--disp);
+}
+.agents #agText { display: inline-block; }
+.agents #agQ.slide #agText { animation: agslide 6s ease-in-out infinite alternate; }
+.agents #agAge {
+  font-family: var(--disp);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+.agents #agMore, .agents #agBlind {
+  font-family: var(--mono);
+  font-size: var(--small);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.agents #agBlind {
+  max-width: 20vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 1vw;
+  border-left: 1px solid var(--line);
+}
+.agents :empty { display: none; }
+.agents .dot:empty { display: block; }
+
+/* declared — an agent is blocked: the loud state */
+.agents.declared { border-left: 0.5vh solid var(--yl); }
+.agents.declared .dot { background: var(--yl); }
+.agents.declared #agWho { color: var(--yl); }
+.agents.declared #agKind { background: var(--yl); color: var(--ink); }
+.agents.declared #agQ { color: var(--cy); }
+/* loud enough to catch from across the desk: a yellow wash and the age in yellow */
+.agents.declared { background: var(--yl-dim); }
+.agents.declared #agAge { color: var(--yl); }
+
+/* question — a reply merely ended in "?": quieter */
+.agents.question { border-left: 0.5vh solid var(--line-hi); }
+.agents.question .dot { background: none; border: 1px solid var(--dim); -webkit-clip-path: none; clip-path: none; }
+.agents.question #agWho { color: var(--text); }
+.agents.question #agKind { background: none; border: 1px solid var(--line-hi); color: var(--dim); -webkit-clip-path: none; clip-path: none; }
+.agents.question #agQ { color: var(--dim); }
+
+/* blind — a machine cannot be read: quiet, dashed, unknown */
+.agents.blind { border-left: 0.5vh dashed var(--faint); }
+.agents.blind .dot { background: none; border: 1px dashed var(--faint); -webkit-clip-path: none; clip-path: none; }
+.agents.blind #agWho { color: var(--dim); }
+.agents.blind #agKind { background: none; border: 1px dashed var(--faint); color: var(--dim); -webkit-clip-path: none; clip-path: none; }
+.agents.blind #agQ { color: var(--dim); }
+
+@keyframes agslide {
+  0%, 18% { transform: translateX(0); }
+  82%, 100% { transform: translateX(var(--over, 0)); }
+}
+
 /* ---- top bar ---- */
 .bar { display: flex; align-items: center; gap: 1.4vw; min-width: 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .bar .mark { align-self: stretch; display: flex; align-items: center; margin-left: -14px; padding: 0 2vw 0 1.1vw; background: var(--slab); color: var(--ink); font-family: var(--disp); font-size: max(12px, 1.25vw); font-weight: 700; letter-spacing: 0.16em; cursor: pointer; -webkit-clip-path: polygon(0 0, 100% 0, calc(100% - 1.2vw) 100%, 0 100%); clip-path: polygon(0 0, 100% 0, calc(100% - 1.2vw) 100%, 0 100%); }
@@ -281,6 +394,8 @@ body[data-mode="live"] .key .name { font-size: 5.2vh; }
         <span id="batt"></span>
         <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
     </header>
+
+    <div class="agents" id="agents"><span class="dot"></span><b id="agWho"></b><span id="agKind"></span><span id="agWhere"></span><span id="agQ"><span id="agText"></span></span><span id="agAge"></span><span id="agMore"></span><span id="agBlind"></span></div>
 
     <main class="main">
         <section class="slab">

@@ -285,13 +285,13 @@ The board has several designs. Tap the **GEEKSPOONS** wordmark in the top-left c
 | Horizon | `/horizon` | v2. Slab clock, the reactive stage from `B.stage`, and the strip chart of the day sliding under a fixed now line (hatched when not accepted, clashes in lanes). No album art, volume, output, SNAP or REC |
 | Terminal | `/terminal` | v2. Green-phosphor console. The STATUS box is the main readout (stretched clock, MODE, the count, a text progress bar); the right-hand box runs one program per mode from `B.stage`: the calendar listing, a reverse-video incoming call, the session, tomorrow. No volume, output, SNAP or REC |
 | Halo | `/halo` | v2. No panels: the board says the situation in plain sentences (free for, starts in, left, on a call, that is the day), including who is in the meeting, a clash, a meeting not accepted and one not joined. The day is one arc with a light at now, and the glow colour is the mode. Keys double in height on a call. No volume, output, SNAP or REC |
-| Neon | `/neon` | v2. Yellow slab with the clock and day bar (turns red when the mic is live) beside the reactive stage from `B.stage`. No job queue, volume, output, SNAP or REC |
+| Neon (v2, home) | `/` | v2. Yellow slab with the clock and day bar (turns red when the mic is live) beside the reactive stage from `B.stage`. No job queue, volume, output, SNAP or REC |
 | Cluster | `/cluster` | v2. Truck instrument panel. Tach is the share of a meeting gone (only for a meeting you are in), speedo is minutes left or minutes to the next, and the driver-information screen carries the clock, the meeting in focus with who is in it, the trip computer and what follows. Five minutes out the screen is taken over by an alert with a large JOIN. The gear selector is the mic and the call: P muted, N muted on a call, D live. Keys double in height on a call. No volume, output, SNAP or REC |
 | Nixie | `/nixie` | v2. A nixie instrument in three areas. Clock: six tubes on a walnut plinth with a second register of four small tubes beside them and neon lamps saying what the big tubes show (they switch: time, countdown, time left, call timer). Schedule: an engraved brass plate with the day's figures, a timeline of the day, the meeting in focus and what follows. Side: communications, a compact player with album art, and the weather. Presentation only; all of it comes from `B.stage`. Push to talk lights amber. No volume, output, SNAP or REC |
 | Quartz | `/quartz` | v2. 80s digital watch whose LCD is the whole reactive display: seven-segment time, a second seven-segment register (free for, starts in, time left, on a call, tomorrow's first meeting), a row of blocks (the day, or the meeting running down) and a dot-matrix zone filled by `B.stage`. LCD backlight goes red when the mic is live. No alarm list, volume, output, SNAP or REC |
 | Basecamp | `/basecamp` | v2. Lakeside camp as a park poster. Sky follows the time of day and the weather; campfire is the mic; the boat leaves the dock only for a call you are on (sits mid-lake for an unscheduled one); the bobber twitches five minutes out and goes under for a meeting that started without you; a clash hangs a canvas tag under the trail sign. Keys double in height on a call. No volume, output, SNAP or REC |
 | Arkansas | `/arkansas` | v2. Ozarks poster with the state flag's diamond in the sky. Diamond holds the clock; the flag's four stars are the unread counts; the 25 band stars run down for a meeting you are in (or turn gold in the last 25 minutes before one); mic live turns the landscape flag red. The crag holds the meeting in focus with who is in it, each ridge a later meeting, a clash or skipped meeting is a cream ticket above the river, and a large JOIN hangs under the diamond five minutes out. Layout does not change by mode. No volume, output, SNAP or REC |
-| Brief (v2, home) | `/` | Changes shape with the day: `free` (how long you have, who and what is next), `soon` (five minutes out, one large JOIN), `live` (time left, hard-stop warning, large controls), `eod` (the shape of tomorrow). Uses organizer, attendees and tentative status from the calendar helper. No volume, output, SNAP or REC |
+| Brief | `/brief` | v2. Changes shape with the day: `free` (how long you have, who and what is next), `soon` (five minutes out, one large JOIN), `live` (time left, hard-stop warning, large controls), `eod` (the shape of tomorrow). Uses organizer, attendees and tentative status from the calendar helper. No volume, output, SNAP or REC |
 | Monitor | `/monitor` | v2. Terminal system monitor for your day: a dotted load graph with an inset clock, meters for booked / tentative / done / free hours, unread counts as meters, and a process table of meetings with the one in focus highlighted. Collapses to a single `incoming` or `session` pane five minutes out and in a meeting. Gradients stop at orange; no volume, output, SNAP or REC |
 | Hi-Fi | `/hifi` | v2. A vacuum fluorescent display from a mid-90s hi-fi, filling a black brushed faceplate. Blue-green seven-segment digits with ghost segments for the count that matters now and the clock, dot-matrix characters for the meeting in focus, a row of annunciators (MIC MUTED, ON AIR, ON CALL, CAMERA, NOT ACCEPTED, DOUBLE BOOKED, HARD STOP, PLAY), the day as a row of segments and what follows. Amber five minutes out, with a JOIN key that appears beside the transport keys. A display technology, not a set of metaphors: the data is plain. No volume, output, SNAP or REC |
 
@@ -312,7 +312,7 @@ Designs and skins are discovered from the files in the config directory (`GET /a
 
 Included skins: `skin-next-holiday.css` (Holiday) and `skin-terminal-amber.css` (Amber).
 
-The switch is not remembered: reloading `/` always returns to Next.
+The switch is not remembered: reloading `/` always returns to the home design.
 
 #### Running 24/7 on the tablet
 
@@ -488,7 +488,7 @@ Debug endpoint showing cached attention state and window titles for Outlook, Tea
 
 | Path | Description |
 |---|---|
-| `GET /` | The board, home design "Next" (`board-next.html`) |
+| `GET /` | The board, home design "Neon" (`board-neon.html`) |
 | `GET /horizon` | Board design "Horizon" (`board-horizon.html`) |
 | `GET /terminal` | Board design "Terminal" (`board-terminal.html`) |
 | `GET /halo` | Board design "Halo" (`board-halo.html`) |
@@ -769,7 +769,7 @@ Hammerspoon has no calendar permission, so a small background app holds it.
 - macOS may ask for calendar access again after a rebuild, because the signature is ad-hoc.
 - Double bookings (`B.agenda` in `board-core.js`): a meeting you accepted outranks a tentative one. `cur` is the accepted meeting among those in progress; `nxt` is the earliest start, accepted first among meetings starting within five minutes of it. The rest of the clash is in `curAlso` / `nxtAlso`. Brief shows it as a "Double booked" line with its own JOIN.
 - Joined or not: `/api/status` → `idle.inCall` is true while any app holds the default microphone or the camera (`idle.lua`). `B.agenda` passes it on as `inCall` (undefined if the Mac does not report it) with `callSince`. Brief uses it: a scheduled meeting only gets the in-meeting layout when you are on a call. Not on a call, an accepted meeting under ten minutes old shows a late JOIN; a tentative or older one is treated as skipped, shown as "On now, not joined" with a JOIN. On a call with nothing scheduled shows the in-meeting layout counting up. The other boards ignore `inCall`.
-- Home design: `BOARD_HOME` in `server.lua` is `brief`, so `/` serves Brief and Next is at `/next` (its skin at `/next?skin=holiday`).
+- Home design: `BOARD_HOME` in `server.lua` is `neon` (since 2026-12-07; it was `brief`), so `/` serves Neon. Every design also answers at `/<id>`: `/neon`, `/brief`, `/next` (its skin at `/next?skin=holiday`).
 - Converting a design to v2: all of the reactive logic is `B.stage(now)` in `board-core.js`. It sets `body[data-mode]` (`free`, `soon`, `live`, `eod`) and fills the stage ids listed above it in that file; a design supplies markup and CSS for those ids, calls `B.stage(now)` from `B.render`, and draws its own art from the `{ mode, ag, today }` it returns. Brief is the plainest example, Next the first converted theme. Designs not yet converted keep working unchanged.
 - Shared pieces any design can use (all in `board-core.js`): the day at a glance in every mode (`#dDate #dCount #dBooked #dGap #dRows` and the strip in `#dayTrack` / `#dayHours`, filled by `B.stage`); weather in parts (`#wxTemp #wxCond #wxRain #wxFeels #wxWind #wxHum #wxHiLo`); `body.player-off` when Spotify is closed and `body.player-on` while it plays; and `.unreadable` on a `[data-sig]` whose app cannot be read.
 
@@ -797,7 +797,7 @@ The helper can send the next three days of the work calendar to a GeekSuite endp
 
 ## Agents waiting on you (strip)
 
-The Brief board shows a strip under the top bar when an agent in the hive is waiting on the owner. It is absent when nothing is waiting, so its appearing is the signal. Spec for the bridge half and the contract this follows: `DOCS/TICKET-SPEC-bridge-waiting-signal.md` in the skills repo on `server` (sections 2.2 D and E).
+The Neon (home) and Brief boards show a strip under the top bar when an agent in the hive is waiting on the owner. It is absent when nothing is waiting, so its appearing is the signal. Spec for the bridge half and the contract this follows: `DOCS/TICKET-SPEC-bridge-waiting-signal.md` in the skills repo on `server` (sections 2.2 D and E).
 
 | Piece | Where |
 |---|---|
@@ -805,7 +805,7 @@ The Brief board shows a strip under the top bar when an agent in the hive is wai
 | Merge | `scripts/agents_merge.js`: pure function, decides ok / unknown per machine and orders the waits |
 | Timer and cache | `agents.lua`: runs the poller every 15 s, keeps the last answer for at most 50 s |
 | Endpoint | `GET /api/agents` (`server.lua`) |
-| Strip | `board-core.js` ("agents waiting"), markup and CSS in `board-brief.html` (`#agents`) |
+| Strip | `board-core.js` ("agents waiting"), markup and CSS in `board-neon.html` and `board-brief.html` (`#agents`) |
 | Tests | `node --test "scripts/test/*.test.js"` (stub bridges on loopback and the fixtures in `scripts/fixtures/agents/`) |
 
 - **Off by default.** It runs only when `.env` has `AGENT_BRIDGES`, a comma-separated list of `<name>|<url>` or `<name>|<url>|<token file>`, for example `mac|http://127.0.0.1:<port>/status,server|http://<host>:<port>/status|~/.config/geekspoons/server-bridge.token`. Without it `/api/agents` answers `{"enabled":false}`, nothing is polled and the strip never shows. Changing `.env` needs a Hammerspoon reload (Hyper+R).
