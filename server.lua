@@ -254,6 +254,40 @@ end
 -- reload loses nothing worth keeping.
 local tabletBattery = nil
 
+-- A version for "the board files on disk right now": the newest modification
+-- time among the board files, with their count (so a deleted file changes it
+-- too). Boards compare it with the one they loaded with and reload themselves
+-- when it changes, so an edit reaches a tablet that never gets reloaded by
+-- hand. Cached for a few seconds: /api/status is polled every second.
+local boardVersionCache = { at = 0, v = "" }
+
+local function boardVersion()
+    local now = os.time()
+    if boardVersionCache.v ~= "" and now - boardVersionCache.at < 5 then
+        return boardVersionCache.v
+    end
+    local ok, v = pcall(function()
+        local newest, count = 0, 0
+        for file in hs.fs.dir(hs.configdir) do
+            if file:match("^board%-[a-z0-9]+%.html$") or file:match("^skin%-[a-z0-9]+%-[a-z0-9]+%.css$")
+                or file == "board-core.js" or file == "app.js" or file == "app.css" or file == "index.html" then
+                local attr = hs.fs.attributes(hs.configdir .. "/" .. file)
+                if attr then
+                    count = count + 1
+                    if attr.modification > newest then newest = attr.modification end
+                end
+            end
+        end
+        return tostring(newest) .. "-" .. tostring(count)
+    end)
+    if ok then
+        boardVersionCache = { at = now, v = v }
+    else
+        print("boardVersion failed: " .. tostring(v))
+    end
+    return boardVersionCache.v
+end
+
 local function handleRequest(method, path, headers, body)
     if method == "OPTIONS" then
         return "", 200, corsHeaders()
@@ -279,6 +313,7 @@ local function handleRequest(method, path, headers, body)
             if ok then return result else return { error = tostring(result) } end
         end
         local data = {
+            version = boardVersion(),
             micMuted = safeStatus(function() return mute.isMuted() end),
             audio = safeStatus(function() return audio.getStatus() end),
             spotify = safeStatus(function() return spotify.getStatus() end),

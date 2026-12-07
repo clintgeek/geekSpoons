@@ -550,11 +550,14 @@ window.Board = (function () {
         if (!state.version) { state.version = v; return; }
         if (v === state.version) return;
         if (talkHeld() || document.body.classList.contains('live') || state.inCall) return;
+        // The guard lives in sessionStorage. If that is refused there is no
+        // way to remember a reload, so do not reload at all rather than risk a loop.
         try {
             const last = +sessionStorage.getItem('gsReloadAt') || 0;
             if (Date.now() - last < 20000) return;
             sessionStorage.setItem('gsReloadAt', String(Date.now()));
-        } catch (e) { /* storage refused: the version guard above still holds */ }
+            if (sessionStorage.getItem('gsReloadAt') === null) return;
+        } catch (e) { return; }
         setText('linkText', 'UPDATING');
         location.reload();
     }
