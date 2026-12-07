@@ -537,6 +537,28 @@ window.Board = (function () {
         }).catch(() => { post('tablet_battery?supported=0').catch(() => {}); });
     }
 
+    // ------------------------------------------------------------ self-update
+    // Every page load already gets the latest files (they are served no-store),
+    // but a board on a wall tablet is loaded once and then left for weeks.
+    // /api/status carries a version of the board files on disk; the first one
+    // this page sees is the one it was loaded with, and when it changes the
+    // page reloads itself. It waits while the mic is live, a call is on or the
+    // talk key is held, so a reload never lands in the middle of one, and it
+    // will not reload twice within 20 seconds, so a bad version cannot loop.
+    function checkVersion(v) {
+        if (!v) return;
+        if (!state.version) { state.version = v; return; }
+        if (v === state.version) return;
+        if (talkHeld() || document.body.classList.contains('live') || state.inCall) return;
+        try {
+            const last = +sessionStorage.getItem('gsReloadAt') || 0;
+            if (Date.now() - last < 20000) return;
+            sessionStorage.setItem('gsReloadAt', String(Date.now()));
+        } catch (e) { /* storage refused: the version guard above still holds */ }
+        setText('linkText', 'UPDATING');
+        location.reload();
+    }
+
     // ------------------------------------------------------------ poll loop
     // One request at a time, aborted if it hangs, so a slow Mac can't stack
     // requests into a "link lost" of its own making.
@@ -551,6 +573,7 @@ window.Board = (function () {
             .then(d => {
                 state.fails = 0;
                 document.body.classList.remove('lost');
+                checkVersion(d.version);
                 // The link text also carries calendar trouble, so it shows on every
                 // design: the helper has stopped writing, or the push to GeekSuite
                 // is being refused or failing. body.syncbad lets a design colour it.
