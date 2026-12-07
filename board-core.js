@@ -244,6 +244,12 @@ window.Board = (function () {
         key.addEventListener('mousedown', start);
         key.addEventListener('mouseup', stop);
         key.addEventListener('mouseleave', stop);
+        // A long press is what a kiosk browser turns into its own menu or
+        // settings screen, and that takes the touch away (touchcancel), which
+        // lets go of the key. Holding this key is the whole job, so the long
+        // press must reach nobody but us. Same for the rest of the board.
+        document.documentElement.style.webkitTouchCallout = 'none';
+        document.addEventListener('contextmenu', (e) => e.preventDefault());
         key.addEventListener('touchstart', (e) => { e.preventDefault(); start(); });
         key.addEventListener('touchend', (e) => { e.preventDefault(); stop(); });
         // The OS can take a touch away without ever sending touchend.
