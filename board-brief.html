@@ -78,6 +78,36 @@ body.lost .link .dot { background: none; border: 1px solid var(--amber); }
 .frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 0 4px var(--red); opacity: 0; transition: opacity 0.12s; }
 body.live .frame { opacity: 1; }
 
+/* ---- agents waiting on you (board-core.js). Not there at all unless an
+   agent is waiting or a machine cannot be read: appearing is the signal.
+   Amber, because red belongs to the mic. A reply that merely ended in a
+   question mark is shown more quietly than a declared wait. ---- */
+.agents { display: none; align-items: center; gap: 1vw; min-width: 0; padding: 0 1.2vw; background: var(--panel); border: 2px solid var(--amber); border-radius: 1.2vh; font-size: 2.7vh; font-weight: 600; white-space: nowrap; }
+body.agents-on .agents { display: flex; }
+body.agents-on .deck { grid-template-rows: 36px 6.6vh minmax(0, 1fr) 7.4vh var(--ctl); }
+.agents > * { flex: none; }
+.agents .dot { width: 1.6vh; height: 1.6vh; border-radius: 50%; background: var(--amber); }
+.agents #agWho { font-family: var(--disp); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--amber); }
+.agents #agKind { padding: 0.4vh 0.7vw 0.3vh; font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; border-radius: 0.5vh; background: var(--amber); color: #201400; }
+.agents #agWhere { max-width: 26vw; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.agents #agQ { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); }
+.agents #agText { display: inline-block; }
+.agents #agQ.slide #agText { animation: agslide 6s ease-in-out infinite alternate; }
+@keyframes agslide { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--over, 0)); } }
+.agents #agAge { font-family: var(--disp); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--amber); }
+.agents #agMore, .agents #agBlind { font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+.agents #agBlind { max-width: 20vw; overflow: hidden; text-overflow: ellipsis; padding-left: 1vw; border-left: 1px solid var(--line); }
+.agents :empty { display: none; }
+.agents .dot:empty { display: block; }
+.agents.question { border-width: 1px; border-color: var(--line); }
+.agents.question .dot { background: none; border: 2px solid var(--dim); }
+.agents.question #agWho, .agents.question #agAge { color: var(--ink); }
+.agents.question #agKind { background: none; border: 1px solid var(--line); color: var(--dim); }
+.agents.blind { border-width: 1px; border-style: dashed; border-color: var(--dim); }
+.agents.blind .dot { background: none; border: 2px dashed var(--dim); }
+.agents.blind #agWho, .agents.blind #agQ { color: var(--dim); }
+.agents.blind #agKind { background: none; border: 1px solid var(--dim); color: var(--dim); }
+
 /* ---- the stage: one section per mode ---- */
 .stage { position: relative; min-height: 0; min-width: 0; }
 .mode { display: none; height: 100%; min-height: 0; min-width: 0; }
@@ -237,6 +267,8 @@ body[data-mode="live"] .key .name { font-size: 5vh; }
         <span id="batt"></span>
         <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
     </header>
+
+    <div class="agents" id="agents"><span class="dot"></span><b id="agWho"></b><span id="agKind"></span><span id="agWhere"></span><span id="agQ"><span id="agText"></span></span><span id="agAge"></span><span id="agMore"></span><span id="agBlind"></span></div>
 
     <main class="stage">
         <section class="mode m-free">

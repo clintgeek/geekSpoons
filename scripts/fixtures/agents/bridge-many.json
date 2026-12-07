@@ -1,0 +1,140 @@
+{
+  "generated_at": 1796608800,
+  "agents": [
+    {
+      "name": "alpha",
+      "display": "Alpha",
+      "paused": false,
+      "running": 1,
+      "queued": 2,
+      "waits": [
+        {
+          "kind": "question",
+          "question": "alpha question 1: go or no go?",
+          "channel": "ops",
+          "topic": "topic-alpha-1",
+          "direct": false,
+          "message_id": 100,
+          "since": 1796608100
+        },
+        {
+          "kind": "declared",
+          "question": "alpha question 2: go or no go?",
+          "channel": "ops",
+          "topic": "topic-alpha-2",
+          "direct": false,
+          "message_id": 101,
+          "since": 1796607500
+        },
+        {
+          "kind": "declared",
+          "question": "alpha question 3: go or no go?",
+          "channel": "ops",
+          "topic": "topic-alpha-3",
+          "direct": false,
+          "message_id": 102,
+          "since": 1796606900
+        },
+        {
+          "kind": "question",
+          "question": "alpha question 4: go or no go?",
+          "channel": "ops",
+          "topic": "topic-alpha-4",
+          "direct": false,
+          "message_id": 103,
+          "since": 1796606300
+        },
+        {
+          "kind": "declared",
+          "question": "alpha question 5: go or no go?",
+          "channel": "ops",
+          "topic": "topic-alpha-5",
+          "direct": false,
+          "message_id": 104,
+          "since": 1796605700
+        }
+      ]
+    },
+    {
+      "name": "beta",
+      "display": "Beta",
+      "paused": false,
+      "running": 0,
+      "queued": 0,
+      "waits": [
+        {
+          "kind": "question",
+          "question": "beta question 1: go or no go?",
+          "channel": "ops",
+          "topic": "topic-beta-1",
+          "direct": false,
+          "message_id": 200,
+          "since": 1796608000
+        },
+        {
+          "kind": "declared",
+          "question": "beta question 2: go or no go?",
+          "channel": "ops",
+          "topic": "topic-beta-2",
+          "direct": false,
+          "message_id": 201,
+          "since": 1796607400
+        },
+        {
+          "kind": "declared",
+          "question": "beta question 3: go or no go?",
+          "channel": "ops",
+          "topic": "topic-beta-3",
+          "direct": false,
+          "message_id": 202,
+          "since": 1796606800
+        },
+        {
+          "kind": "question",
+          "question": "beta question 4: go or no go?",
+          "channel": "ops",
+          "topic": "topic-beta-4",
+          "direct": false,
+          "message_id": 203,
+          "since": 1796606200
+        }
+      ]
+    },
+    {
+      "name": "delta",
+      "display": "Delta",
+      "paused": true,
+      "running": 0,
+      "queued": 1,
+      "waits": [
+        {
+          "kind": "question",
+          "question": "delta question 1: go or no go?",
+          "channel": "ops",
+          "topic": "topic-delta-1",
+          "direct": false,
+          "message_id": 300,
+          "since": 1796607900
+        },
+        {
+          "kind": "declared",
+          "question": "delta question 2: go or no go?",
+          "channel": "ops",
+          "topic": "topic-delta-2",
+          "direct": false,
+          "message_id": 301,
+          "since": 1796607300
+        },
+        {
+          "kind": "declared",
+          "question": "delta question 3: go or no go?",
+          "channel": "ops",
+          "topic": "topic-delta-3",
+          "direct": false,
+          "message_id": 302,
+          "since": 1796606700
+        }
+      ]
+    }
+  ]
+}

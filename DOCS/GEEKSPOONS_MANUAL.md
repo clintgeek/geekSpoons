@@ -497,6 +497,7 @@ Debug endpoint showing cached attention state and window titles for Outlook, Tea
 | `GET /classic` | The original dashboard (`index.html` + `app.css` + `app.js`); not in the switcher |
 | `GET /<id>` | Any other `board-<id>.html` in the config directory |
 | `GET /api/boards` | The designs and skins found on disk (feeds the switcher) |
+| `GET /api/agents` | Which agents are waiting on the owner, merged from the bridges (see "Agents waiting on you") |
 | `GET /skin-<board>-<skin>.css` | A skin stylesheet |
 | `GET /manifest.json` | PWA manifest |
 | `GET /sw.js` | Service worker |
@@ -793,3 +794,27 @@ The helper can send the next three days of the work calendar to a GeekSuite endp
 - **Visible trouble:** `calendar.json` carries `sync` (`state`, `code`, `at`, `okAt`) and `calendar.lua` adds `helperDown` when the helper's file has gone stale. `board-core.js` shows `HELPER DOWN`, `SYNC <code>` or `SYNC FAILED` in place of `LINKED` on every design and sets `body.syncbad`.
 - **Rebuilding the helper.** Since 2026-12-06 the login keychain holds a self-signed certificate named `GeekSpoons Local`, trusted for code signing only, and `build.sh` signs with it, so macOS should keep the calendar permission across rebuilds. If that certificate is ever missing, `build.sh` falls back to ad-hoc signing with a warning; macOS may then ask for calendar access again and the helper waits silently until someone clicks Allow, so rebuild with the owner at the Mac.
 - The token is never logged. The shape was agreed with the server side; coordination now lives in the hive's Zulip (`#geeksuite > hammerspoon-calendar`), and the earlier channel file on `server` is archived. The push went live on 2026-12-06.
+
+## Agents waiting on you (strip)
+
+The Brief board shows a strip under the top bar when an agent in the hive is waiting on the owner. It is absent when nothing is waiting, so its appearing is the signal. Spec for the bridge half and the contract this follows: `DOCS/TICKET-SPEC-bridge-waiting-signal.md` in the skills repo on `server` (sections 2.2 D and E).
+
+| Piece | Where |
+|---|---|
+| Poller | `scripts/agents_status.js`: asks each machine's zulip-bridge (`GET /status`), prints one merged JSON object |
+| Merge | `scripts/agents_merge.js`: pure function, decides ok / unknown per machine and orders the waits |
+| Timer and cache | `agents.lua`: runs the poller every 15 s, keeps the last answer for at most 50 s |
+| Endpoint | `GET /api/agents` (`server.lua`) |
+| Strip | `board-core.js` ("agents waiting"), markup and CSS in `board-brief.html` (`#agents`) |
+| Tests | `node --test "scripts/test/*.test.js"` (stub bridges on loopback and the fixtures in `scripts/fixtures/agents/`) |
+
+- **Off by default.** It runs only when `.env` has `AGENT_BRIDGES`, a comma-separated list of `<name>|<url>` or `<name>|<url>|<token file>`, for example `mac|http://127.0.0.1:<port>/status,server|http://<host>:<port>/status|~/.config/geekspoons/server-bridge.token`. Without it `/api/agents` answers `{"enabled":false}`, nothing is polled and the strip never shows. Changing `.env` needs a Hammerspoon reload (Hyper+R).
+- **Fixture instead of a bridge:** a `file:///...json` url is read from disk and its clock moved to now, so the strip can be seen before a bridge serves `/status`: `AGENT_BRIDGES=mac|file:///Users/<you>/.hammerspoon/scripts/fixtures/agents/bridge-waiting.json`. Going from fixture to real bridge is that one line.
+- **Blind is not green.** A bridge that cannot be reached, answers with an error, sends something malformed, or whose answer is more than 90 s off the Mac's clock is `unknown`, and its waits are not shown. The strip then says `No word from <machine>`. If the poller itself stops producing answers, `/api/agents` returns `"data": null` and every machine is unknown; if the tablet cannot reach the Mac at all, a board that has seen the feature on says `No word from the Mac`.
+- **The question is model output.** It is cleaned to one line of at most 140 characters by the merge and put on the page with `textContent` only. Never render it as HTML or markdown.
+- **Tokens.** A bridge bound off loopback wants a bearer token. It lives in a mode-600 file named in `AGENT_BRIDGES`; the poller refuses a file others can read, sends the token to that bridge only, does not follow redirects, and never prints it. It is not in `/api/agents` and never reaches the tablet.
+- **What the strip shows:** one wait at a time, holding still: the agent, `needs you` (the agent declared it is blocked) or `asked` (its reply merely ended in a question mark; drawn more quietly), the channel and topic or `direct message`, the question, and how long it has waited. Several waits take turns every 10 s with a `2 / 3` counter, declared first, then oldest first. Only a question too long for its space slides, and only as far as it has to.
+- **`/api/agents` shape:** `{"enabled":true,"now":<Mac epoch secs>,"age":<secs since the poll>,"data":{"generated_at","machines":[{name,label,state,reason,agents,waiting,running,queued,detail}],"waits":[{machine,machineLabel,agent,display,paused,kind,question,channel,topic,direct,message_id,since}],"unknown":[names]}}`. `detail` says why a machine is unknown in the poller's own words (`timeout`, `refused`, `http 401`, `token file not mode 600`).
+- **Another design can show it** by including the `#agents` element with the ids listed at the top of `board-core.js` and styling `body.agents-on`; designs without it are unaffected and do not poll.
+- A wait clears only when the owner posts in that Zulip topic (the bridge's rule); the board cannot dismiss one.
+

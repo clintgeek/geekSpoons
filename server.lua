@@ -15,6 +15,7 @@ local camera = require("camera")
 local calendar = require("calendar")
 local weather = require("weather")
 local idle = require("idle")
+local agents = require("agents")
 local env = require("env")
 
 local httpServer = nil
@@ -297,6 +298,14 @@ local function handleRequest(method, path, headers, body)
             }
         end
         return jsonResponse(data)
+    elseif path == "/api/agents" then
+        -- Which agents are waiting on the owner (agents.lua). Already JSON text.
+        local ok, body = pcall(agents.getJSON)
+        if not ok then
+            print("agents.getJSON failed: " .. tostring(body))
+            return '{"error":"agents status failed"}', 500, corsHeaders("application/json")
+        end
+        return body, 200, corsHeaders("application/json")
     elseif path == "/api/boards" then
         local ok, boards = pcall(listBoards)
         if not ok then

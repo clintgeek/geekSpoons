@@ -18,6 +18,9 @@
 //   .mark (the GEEKSPOONS wordmark: opens the design switcher)
 //   #call with #callWhen #callTitle #callJoin and any other button to dismiss
 //   (the incoming-call banner; gets class "on" around a meeting's start)
+//   #agents with #agWho #agKind #agWhere #agQ > #agText #agAge #agMore #agBlind
+//   (agents waiting on you; sets body.agents-on only while there is something
+//   to say, and .declared / .question / .blind on #agents)
 // <html data-board="<id>"> names the design, so the right skin file is loaded.
 // It sets body.live while the mic is open and body.lost when the Mac stops
 // answering, and body.glitch for a moment whenever the state changes (mic,
@@ -390,7 +393,103 @@ window.Board = (function () {
         setText('date', now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }));
         try { B.render(now); } catch (err) { console.log('render failed:', err); }
         watchAgenda(now);
+        renderAgents(now.getTime());
     }
+
+    // ------------------------------------------------------------ agents waiting
+    // For designs with an #agents strip: which agents are waiting on you,
+    // from /api/agents (agents.lua merges what each machine's bridge says).
+    // The strip is absent unless there is something to say, so its appearing
+    // is the signal. One wait is shown at a time and holds still; several
+    // take turns. Only a question too long for its space slides, and only
+    // as far as it has to.
+    //
+    // Three rules:
+    //   Blind is not green. A machine whose bridge could not be read is
+    //   named as unknown, and so is everything when the Mac stops answering
+    //   or its own poll has gone stale.
+    //   The question is model output: it goes in with textContent, never as
+    //   markup.
+    //   Nothing here is a secret: the bridges' tokens stay on the Mac.
+    const AG_POLL_MS = 5000, AG_ROTATE_MS = 10000, AG_FAILS = 3;
+    const ag = { view: null, fails: 0, wasOn: false, busy: false, key: '' };
+    const list = (v) => Array.isArray(v) ? v : [];
+    // What the strip should say, from one /api/agents answer.
+    //   null (nothing to show) or { waits, blind: [labels], now, at }
+    B.agentsView = function (d, at) {
+        if (!d || d.enabled !== true) return null;
+        if (!d.data || typeof d.data !== 'object') {
+            const names = list(d.machines).map(String);
+            return { waits: [], blind: names.length ? names : ['any machine'], now: +d.now || 0, at };
+        }
+        const machines = list(d.data.machines);
+        const blind = machines.filter(m => m && m.state !== 'ok').map(m => String(m.label || m.name || '?'));
+        return { waits: list(d.data.waits).filter(w => w && typeof w === 'object'), blind, now: +d.now || 0, at };
+    };
+    function pollAgents() {
+        if (!$('agents') || ag.busy || document.hidden) return;
+        ag.busy = true;
+        const ctl = new AbortController();
+        const kill = setTimeout(() => ctl.abort(), 4000);
+        fetch('/api/agents', { signal: ctl.signal })
+            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(d => { ag.fails = 0; ag.view = B.agentsView(d, Date.now()); ag.wasOn = !!(d && d.enabled === true); })
+            .catch(() => {
+                // Only a board that has seen the feature switched on may call
+                // silence "unknown"; otherwise a Mac without it would nag.
+                if (++ag.fails >= AG_FAILS && ag.wasOn) ag.view = { waits: [], blind: ['the Mac'], now: 0, at: Date.now() };
+            })
+            .finally(() => { clearTimeout(kill); ag.busy = false; renderAgents(Date.now()); });
+    }
+    function renderAgents(t) {
+        const el = $('agents');
+        if (!el) return;
+        const v = ag.view, on = !!v && (v.waits.length > 0 || v.blind.length > 0);
+        if (document.body.classList.contains('agents-on') !== on) document.body.classList.toggle('agents-on', on);
+        if (!on) { ag.key = ''; return; }
+        const n = v.waits.length, i = n ? Math.floor(t / AG_ROTATE_MS) % n : 0, w = n ? v.waits[i] : null;
+        const declared = !!w && w.kind === 'declared';
+        flagEl(el, 'declared', declared);
+        flagEl(el, 'question', !!w && !declared);
+        flagEl(el, 'blind', !w);
+        const noWord = v.blind.length ? 'No word from ' + v.blind.join(', ') : '';
+        if (w) {
+            setText('agWho', String(w.display || w.agent || 'Agent'));
+            setText('agKind', declared ? 'needs you' : 'asked');
+            setText('agWhere', w.direct ? 'direct message' : '#' + (w.channel || '?') + ' > ' + (w.topic || '?'));
+            setText('agText', String(w.question || ''));
+            // Age by the Mac's clock, carried forward by this page's own.
+            const age = typeof w.since === 'number' && v.now ? (v.now - w.since) * 1000 + (t - v.at) : NaN;
+            setText('agAge', isNaN(age) ? '' : B.spanText(age));
+            setText('agMore', n > 1 ? (i + 1) + ' / ' + n : '');
+            setText('agBlind', noWord);
+        } else {
+            setText('agWho', 'Agents');
+            setText('agKind', 'unknown');
+            setText('agWhere', '');
+            setText('agText', noWord + ': cannot tell who is waiting');
+            setText('agAge', '');
+            setText('agMore', '');
+            setText('agBlind', '');
+        }
+        // Slide the question only when it does not fit, and only on a change
+        // of line, so a line that fits never moves.
+        const key = (w ? w.machine + '|' + w.agent + '|' + w.message_id + '|' + w.question : 'blind') + '|' + noWord + '|' + window.innerWidth;
+        if (key === ag.key) return;
+        ag.key = key;
+        const box = $('agQ'), text = $('agText');
+        if (!box || !text) return;
+        box.classList.remove('slide');
+        const over = text.scrollWidth - box.clientWidth;
+        if (over > 4) {
+            text.style.setProperty('--over', -over + 'px');
+            // Slow enough to read, quick enough to finish inside one turn.
+            text.style.animationDuration = Math.max(4, Math.min(9, over / 70)).toFixed(1) + 's';
+            void box.offsetWidth; // restart the animation for the new line
+            box.classList.add('slide');
+        }
+    }
+    const flagEl = (el, c, want) => { if (el.classList.contains(c) !== want) el.classList.toggle(c, want); };
 
     // ------------------------------------------------------------ pixel shift
     // The board is on screen around the clock and most of it never changes.
@@ -718,10 +817,11 @@ window.Board = (function () {
         // hidden page can't show anything, so it doesn't ask.
         setInterval(() => { draw(); if (!document.hidden) poll(); }, 1000);
         watchBattery();
+        if ($('agents')) { setInterval(pollAgents, AG_POLL_MS); pollAgents(); }
         setInterval(shiftBoard, SHIFT_MS);
         shiftBoard();
         window.addEventListener('resize', draw);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); pollAgents(); } });
         draw();
         poll();
     };
