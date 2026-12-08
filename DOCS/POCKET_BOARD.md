@@ -50,43 +50,20 @@ Exactly one screen shows at a time (`body[data-screen]`).
    - `?idle=clock` (default): the particle clock.
    - `?idle=black`: pure black.
    - From **22:00 to 07:00**, black whatever the URL says.
-4. **GLANCE**: a tap anywhere on IDLE (either mode, night included) shows a
-   status sheet for **20 seconds**, then IDLE again. Each further tap restarts
-   the 20 seconds.
-   - Two columns plus a control row (MIC, PTT, CAMERA) along the bottom.
-   - Left: time and date; the phone's battery and charging state (from
-     `navigator.getBattery()`); the meeting block (below).
-   - Right: unread counts for Teams, Slack, Outlook and Messages; agents
-     waiting (count and the first item); weather; what's playing.
-   - Health: `HELPER DOWN` (and the other calendar sync faults the core
-     already reports), `STALE` when the last good status is over 10 s old,
-     and later `degraded` once `/api/status` carries it.
-
-Order: LIVE, then a GLANCE Chef has asked for (its 20 s), then PAGE, then
-IDLE. A tap on a PAGE card's background (not ACK) opens GLANCE too, so the
-sheet is reachable while agents wait. A wait arriving during LIVE shows only
-as the badge.
-
-### GLANCE meeting block (Chef, #1338)
-
-As much as fits, in this order; rows are dropped from the bottom when space
-runs out, and empty rows take no space. The meeting is the one running, or
-else the next one.
-
-1. Title.
-2. Start – end, and how long until it starts (`now, N min left` if running).
-3. Where: the kind of join link (Teams, Zoom, Meet, Webex) or `No meeting
-   link`. The link itself is never shown. Rooms are not shown: the calendar
-   data does not carry a location (see missing fields).
-4. Organizer (`Organized by you` for Chef's own).
-5. Attendee count and Chef's response: `yours`, `you: tentative` (amber) or
-   `you: accepted`. The response is read from the event's availability, so
-   an unanswered invite Exchange marks busy reads as accepted.
-6. The meeting after that: start time and title.
-
-Only fields the calendar helper already writes are used (`title`, `start`,
-`end`, `meeting`, `meetingType`, `organizer`, `mine`, `people.count`,
-`tentative`). With the ICS fallback, rows 4 and 5 are absent.
+4. **GLANCE** (v2, Chef #1383, Server #1394): a tap on IDLE (either mode,
+   night included) or on a PAGE card's background shows it for **20 seconds**;
+   any tap, controls included, restarts the 20 s. Five things, readable at
+   arm's length: numbers 64 px and up, labels 28 px and up, about 70% white;
+   zeros dim, anything that needs Chef bright.
+   - Left half: the next meeting (or the one running): start time very
+     large, `in 25 min` or `now · 12 min left`, the title on one line.
+     Tentative meetings are amber.
+   - Top right: the phone's battery, with a bolt while charging, red under 20%.
+   - Right: unread counts for Teams, Outlook, Slack, Messages (T O S M).
+   - Bottom: volume −, level, volume +, play/pause, next (existing
+     `audio_voldown`, `audio_volup`, `spotify_playpause`, `spotify_next`);
+     the track on one line above, only while something plays.
+   - A red dot in the top-left corner for stale data or calendar trouble.
 
 ## The particle clock (IDLE)
 

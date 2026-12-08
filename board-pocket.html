@@ -59,16 +59,12 @@ body[data-screen="idle"].idle-clock #clock { display: block; }
 /* ---------------------------------------------------------------- keys */
 .ctl { position: absolute; left: 3vw; right: 3vw; display: none; gap: 2.4vw; }
 body[data-screen="live"] .ctl { display: flex; bottom: 4vh; height: 58vh; }
-body[data-screen="glance"] .ctl { display: flex; bottom: 3vh; height: 19vh; }
 .ctl.arming { pointer-events: none; }
 .key { flex: 1; display: flex; align-items: center; justify-content: center; gap: 2.2vw;
     border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: #d9dee5; }
 .key i { font-size: 11vh; color: var(--key-dim); }
 .key .nm { font-family: var(--disp); font-weight: 700; font-size: 6vh; letter-spacing: .04em; }
 .key .hint { display: block; font-size: 3.6vh; color: var(--key-dim); font-weight: 500; letter-spacing: 0; margin-top: .4vh; }
-body[data-screen="glance"] .key i { font-size: 7.5vh; }
-body[data-screen="glance"] .key .nm { font-size: 4.4vh; }
-body[data-screen="glance"] .key .hint { display: none; }
 #mic.safe { border-color: #2a3340; }
 #mic.hot { background: var(--red); border-color: var(--red); color: #fff; }
 #mic.hot i { color: #fff; }
@@ -111,36 +107,39 @@ body.live[data-screen="live"] { background: #2a0509; }
 #page .blind { position: absolute; left: 3vw; bottom: 2vh; font-size: 3.2vh; color: var(--faint); }
 
 /* ---------------------------------------------------------------- glance */
-#glance .cols { position: absolute; left: 3vw; right: 3vw; top: 4vh; height: 68vh; display: grid; grid-template-columns: 1fr 1fr; gap: 2.4vw; }
-#glance .col { display: flex; flex-direction: column; gap: 1.6vh; min-width: 0; }
-.lbl { font-size: 2.9vh; color: var(--faint); text-transform: uppercase; letter-spacing: .14em; }
-#gTime { font-family: var(--disp); font-weight: 700; font-size: 11vh; line-height: .95; font-variant-numeric: tabular-nums; }
-#gDate { font-size: 3.6vh; color: var(--dim); }
-#glance .col.left { gap: 1vh; overflow: hidden; }
-#gMeet { display: flex; flex-direction: column; gap: .8vh; min-height: 0; flex: 1; overflow: hidden; }
-#gMeet > div { font-size: 3.7vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
-#gMeet > div b { color: var(--ink); font-weight: 600; }
-#gMeet > div.cut { display: none; }
-#gMeet .warn { color: var(--amber); }
-#gMeet > .lbl { font-size: 2.9vh; color: var(--faint); }
-.row { display: flex; align-items: baseline; gap: 1.4vw; min-width: 0; }
-.row .v { font-size: 4.4vh; font-weight: 600; white-space: nowrap; }
-.row .s { font-size: 3.6vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#gMeet > #gmTitle { font-size: 4.6vh; color: var(--ink); font-weight: 600; }
-.sigs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1vw; }
-.sig { border: 1px solid var(--line); border-radius: 10px; padding: 1vh .8vw; text-align: center; }
-.sig .n { font-size: 2.8vh; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }
-.sig .c { display: block; font-family: var(--disp); font-weight: 700; font-size: 5.6vh; line-height: 1.1; min-height: 6vh; }
-.sig .sub { display: block; font-size: 2.6vh; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sig.attention { border-color: var(--amber); }
-.sig.attention .c { color: var(--amber); }
-.sig.urgent { border-color: var(--red); }
-.sig.urgent .c { color: var(--red); }
-#gAgents .v { color: var(--amber); }
-#gAgents.none .v { color: var(--dim); }
-#gHealth { font-size: 3.4vh; font-weight: 700; letter-spacing: .06em; color: var(--faint); }
-#gHealth.bad { color: var(--amber); }
-#gBatt.low { color: var(--red); }
+/* GLANCE v2 (Chef #1383, Server #1394): five things, readable at arm's length.
+   Numbers 64 px and up, labels 28 px and up, at about 70% white. Zeros and
+   idle items dim; anything that needs Chef bright. 823x411: 1vh = 4.1px. */
+#glance { --g70: rgba(255,255,255,.72); --gdim: rgba(255,255,255,.22); --glbl: 7vh; }
+#gNext { position: absolute; left: 4vw; top: 4vh; width: 46vw; height: 62vh; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+#gnTime { font-family: var(--disp); font-weight: 700; font-size: 30vh; line-height: .9; color: var(--g70); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+#gnIn { font-size: var(--glbl); color: var(--g70); margin-top: 1.5vh; white-space: nowrap; }
+#gnTitle { font-size: var(--glbl); font-weight: 600; color: var(--g70); margin-top: .5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#gNext.none #gnTime { font-size: 12vh; color: var(--gdim); white-space: nowrap; }
+#gNext.tent #gnTime, #gNext.tent #gnIn, #gNext.tent #gnTitle { color: var(--amber); }
+#gBattBox { position: absolute; right: 4vw; top: 3vh; display: flex; align-items: center; gap: 1.5vw; }
+#gBatt { font-family: var(--disp); font-weight: 700; font-size: 16vh; line-height: 1; color: var(--g70); font-variant-numeric: tabular-nums; }
+#gBolt { font-size: 10vh; color: var(--g70); }
+#gBolt[hidden] { display: none; }
+#gBattBox.low #gBatt, #gBattBox.low #gBolt { color: var(--red); }
+#gSigs { position: absolute; right: 4vw; top: 27vh; width: 42vw; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.4vw; }
+.sig { text-align: center; }
+.sig .n { display: block; font-size: var(--glbl); font-weight: 700; color: var(--gdim); line-height: 1; }
+.sig .c { display: block; font-family: var(--disp); font-weight: 700; font-size: 16vh; line-height: 1; color: var(--gdim); font-variant-numeric: tabular-nums; }
+.sig .c:empty::before { content: '0'; }
+.sig.attention .c, .sig.attention .n { color: #fff; }
+.sig.urgent .c, .sig.urgent .n { color: var(--red); }
+.sig.unreadable .c, .sig.loading .c { color: var(--gdim); }
+#gMedia { position: absolute; left: 3vw; right: 3vw; bottom: 3vh; }
+#gTrack { font-size: 5vh; color: var(--g70); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 6.5vh; margin-bottom: 1vh; text-align: center; }
+#gKeys { display: flex; gap: 2vw; height: 20vh; }
+#gKeys .mk { flex: 1; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--g70); }
+#gKeys .mk i { font-size: 10vh; }
+#gKeys .lvl { flex: .8; display: flex; align-items: center; justify-content: center; font-family: var(--disp); font-weight: 700; font-size: 11vh; color: var(--g70); font-variant-numeric: tabular-nums; }
+#gKeys .gap { flex: .25; }
+#gMedia.arming { pointer-events: none; }
+#gDot { position: absolute; left: 1.6vw; top: 2.4vh; width: 3vh; height: 3vh; border-radius: 50%; background: var(--red); }
+#gDot[hidden] { display: none; }
 
 .sheet, #linkText { display: none; }
 </style>
@@ -164,6 +163,7 @@ body.live[data-screen="live"] { background: #2a0509; }
         'idle-soon': [ev('Design review', 6, 36)],
         'idle-1min': [ev('Design review', 0.8, 30)],
         glance: [ev('Design review', 25, 55, teamsMtg), ev('Planning', 120, 150, myZoom)],
+        'glance-low': [],
         'glance-tent': [ev('Quarterly roadmap walkthrough with the platform and payments teams', 25, 85, Object.assign({}, teamsMtg, { tentative: true, availability: 'tentative', people: { count: 14, accepted: 6, tentative: 3, declined: 1, pending: 4, names: ['Robin Lee', 'Sam Ortiz'] } })), ev('Planning', 120, 150, myZoom)],
         live: [ev('Design review', -20, 25, teamsMtg), ev('Planning', 30, 60, myZoom)],
         'live-call': [ev('Planning', 90, 120)],
@@ -178,7 +178,7 @@ body.live[data-screen="live"] { background: #2a0509; }
         micMuted: !live,
         camera: { inUse: live },
         idle: { inCall: live || name === 'live-call' },
-        audio: { name: 'Speakers', volume: 40 },
+        audio: { name: 'Speakers', volume: 40, isMuted: false },
         spotify: { isRunning: true, isPlaying: true, track: 'A Made-Up Song', artist: 'Fixture Band', position: 61, duration: 214 },
         attention: {
             teams: { severity: 'attention', count: 3 },
@@ -208,7 +208,12 @@ body.live[data-screen="live"] { background: #2a0509; }
         return Promise.reject(new Error('fixture: no network'));
     };
     // The phone's battery, invented.
-    navigator.getBattery = () => Promise.resolve({ level: 0.82, charging: true, addEventListener() {} });
+    const low = name === 'glance-low';
+    navigator.getBattery = () => Promise.resolve({ level: low ? 0.14 : 0.82, charging: !low, addEventListener() {} });
+    if (low) {
+        status.spotify = { isRunning: true, isPlaying: false, track: 'A Made-Up Song', artist: 'Fixture Band' };
+        Object.keys(status.attention).forEach(k => { status.attention[k] = { severity: 'none', count: 0 }; });
+    }
     window.POCKET_FIXTURE_NIGHT = name === 'night';
     window.POCKET_FIXTURE_STATUS = status;
 })();
@@ -229,32 +234,24 @@ body.live[data-screen="live"] { background: #2a0509; }
 </section>
 
 <section id="glance">
-    <div class="cols">
-        <div class="col left">
-            <div id="gTime">--:--</div>
-            <div id="gDate"></div>
-            <div class="row"><span class="lbl">Phone</span><span class="v" id="gBatt">--</span><span class="s" id="gBattSub"></span></div>
-            <div id="gMeet">
-                <div class="lbl" id="gmLabel">Next meeting</div>
-                <div id="gmTitle"></div>
-                <div id="gmWhen"></div>
-                <div id="gmWhere"></div>
-                <div id="gmOrg"></div>
-                <div id="gmPeople"></div>
-                <div id="gmThen"></div>
-            </div>
-        </div>
-        <div class="col">
-            <div class="sigs">
-                <div class="sig" data-sig="teams"><div class="n">Teams</div><span class="c"></span><span class="sub"></span></div>
-                <div class="sig" data-sig="slack"><div class="n">Slack</div><span class="c"></span><span class="sub"></span></div>
-                <div class="sig" data-sig="outlook"><div class="n">Outlook</div><span class="c"></span><span class="sub"></span></div>
-                <div class="sig" data-sig="messages"><div class="n">Msgs</div><span class="c"></span><span class="sub"></span></div>
-            </div>
-            <div class="row" id="gAgents"><span class="lbl">Agents</span><span class="v" id="gAgN">0</span><span class="s" id="gAgFirst"></span></div>
-            <div class="row"><span class="lbl">Out</span><span class="v" id="wxTemp">--</span><span class="s" id="wxCond"></span></div>
-            <div class="row"><span class="lbl">Playing</span><span class="s" id="gPlay"></span></div>
-            <div id="gHealth">ALL GOOD</div>
+    <div id="gDot" hidden></div>
+    <div id="gNext"><div id="gnTime">--</div><div id="gnIn"></div><div id="gnTitle"></div></div>
+    <div id="gBattBox"><i id="gBolt" class="ph-bold ph-lightning" hidden></i><span id="gBatt">--</span></div>
+    <div id="gSigs">
+        <div class="sig" data-sig="teams"><span class="c"></span><span class="n">T</span></div>
+        <div class="sig" data-sig="outlook"><span class="c"></span><span class="n">O</span></div>
+        <div class="sig" data-sig="slack"><span class="c"></span><span class="n">S</span></div>
+        <div class="sig" data-sig="messages"><span class="c"></span><span class="n">M</span></div>
+    </div>
+    <div id="gMedia">
+        <div id="gTrack"></div>
+        <div id="gKeys">
+            <button class="mk" data-act="audio_voldown" aria-label="Volume down"><i class="ph-bold ph-minus"></i></button>
+            <div class="lvl" id="volText">--</div>
+            <button class="mk" data-act="audio_volup" aria-label="Volume up"><i class="ph-bold ph-plus"></i></button>
+            <div class="gap"></div>
+            <button class="mk" data-act="spotify_playpause" aria-label="Play or pause"><i id="playIcon" class="ph-bold ph-play"></i></button>
+            <button class="mk" data-act="spotify_next" aria-label="Next track"><i class="ph-bold ph-skip-forward"></i></button>
         </div>
     </div>
 </section>
@@ -366,12 +363,13 @@ body.live[data-screen="live"] { background: #2a0509; }
     function setScreen(s) {
         if (document.body.dataset.screen === s) return;
         document.body.dataset.screen = s;
-        $('gMeet')._k = null; // re-fit the meeting block once it is on screen
         // Keys that appear under a finger must not catch the tap that
         // brought them there.
-        const ctl = $('ctl');
-        ctl.classList.add('arming');
-        setTimeout(() => ctl.classList.remove('arming'), ARM_MS);
+        ['ctl', 'gMedia'].forEach(id => {
+            const el = $(id);
+            el.classList.add('arming');
+            setTimeout(() => el.classList.remove('arming'), ARM_MS);
+        });
         clock.update();
     }
 
@@ -451,67 +449,31 @@ body.live[data-screen="live"] { background: #2a0509; }
     if (navigator.getBattery) navigator.getBattery().then(b => { batt = b; }).catch(() => {});
     function renderGlance(now, a) {
         const t = now.getTime();
-        B.setText('gTime', B.hm(now));
-        B.setText('gDate', now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }));
+        // Next meeting, or the one running.
+        const e = a.cur || a.nxt, box = $('gNext');
+        box.classList.toggle('none', !e);
+        box.classList.toggle('tent', !!(e && e.tentative));
+        if (e) {
+            const s = new Date(e.start).getTime(), en = new Date(e.end).getTime();
+            B.setText('gnTime', B.hm(new Date(e.start)));
+            B.setText('gnIn', s <= t ? 'now · ' + B.spanText(en - t) + ' left' : 'in ' + B.spanText(s - t));
+            B.setText('gnTitle', e.title || 'Untitled');
+        } else { B.setText('gnTime', 'No meetings'); B.setText('gnIn', ''); B.setText('gnTitle', ''); }
+        // The phone's battery.
+        const bb = $('gBattBox');
         if (batt) {
             const lv = Math.round(batt.level * 100);
             B.setText('gBatt', lv + '%');
-            B.setText('gBattSub', batt.charging ? 'charging' : 'on battery');
-            $('gBatt').classList.toggle('low', lv <= 20 && !batt.charging);
-        } else { B.setText('gBatt', '--'); B.setText('gBattSub', 'not reported'); }
-        renderMeeting(now, a);
-        const ws = waits();
-        $('gAgents').classList.toggle('none', !ws.length);
-        B.setText('gAgN', String(ws.length));
-        B.setText('gAgFirst', ws.length ? String(ws[0].display || ws[0].agent || 'Agent') + ': ' + String(ws[0].question || '') : (ag.view && ag.view.blind.length ? 'no word from ' + ag.view.blind.join(', ') : 'none'));
+            $('gBolt').hidden = !batt.charging;
+            bb.classList.toggle('low', lv < 20);
+        } else { B.setText('gBatt', '--'); $('gBolt').hidden = true; bb.classList.remove('low'); }
+        // What is playing, only while something plays.
         const tr = $('track').textContent, ar = $('artist').textContent;
-        B.setText('gPlay', ar ? tr + ' · ' + ar : tr || '–');
-        // Health: the core's calendar trouble, stale data, and later degraded.
-        const bad = [];
+        B.setText('gTrack', document.body.classList.contains('player-on') ? (ar ? tr + ' · ' + ar : tr) : '');
+        // One red dot for stale data or calendar trouble, instead of words.
         const link = $('linkText').textContent;
-        if (link && link !== 'LINKED' && link !== 'LINK LOST' && link !== 'UPDATING') bad.push(link);
-        if (t - lastOk > STALE_MS) bad.push('STALE ' + Math.round((t - lastOk) / 1000) + 's');
-        B.setText('gHealth', bad.length ? bad.join(' · ') : 'ALL GOOD');
-        $('gHealth').classList.toggle('bad', bad.length > 0);
-    }
-
-    // The GLANCE meeting block: everything the calendar carries, most
-    // important first. Rows that do not fit are dropped from the bottom.
-    // Text from the calendar goes in as text; only B.who builds markup, and
-    // it escapes what it is given.
-    const RESP = (e) => e.mine ? 'yours' : e.tentative ? 'you: tentative' : 'you: accepted';
-    function renderMeeting(now, a) {
-        const t = now.getTime(), e = a.cur || a.nxt;
-        const T = (x) => new Date(x.start).getTime();
-        const after = e ? a.evs.filter(x => x !== e && T(x) >= T(e) && T(x) > t).sort((x, y) => T(x) - T(y))[0] : null;
-        let rows;
-        if (!e) rows = { gmLabel: 'Next meeting', gmTitle: 'Nothing coming up' };
-        else {
-            const running = T(e) <= t;
-            const when = B.tf(new Date(e.start)) + ' – ' + B.tf(new Date(e.end)) + ' · ' + (running ? 'now, ' + B.spanText(new Date(e.end).getTime() - t) + ' left' : 'in ' + B.spanText(T(e) - t));
-            const where = e.meeting === false ? 'No meeting link' : e.meetingType ? e.meetingType : '';
-            const org = e.mine ? 'Organized by you' : e.organizer ? 'From ' + e.organizer : '';
-            const p = e.people;
-            const people = p && p.count ? p.count + (p.count === 1 ? ' person' : ' people') + ' · ' + RESP(e) : e.organizer ? RESP(e) : '';
-            rows = {
-                gmLabel: running ? 'Now' : 'Next meeting',
-                gmTitle: e.title || 'Untitled',
-                gmWhen: when,
-                gmWhere: where,
-                gmOrg: org,
-                gmPeople: people,
-                gmThen: after ? 'Then ' + B.tf(new Date(after.start)) + ' · ' + (after.title || 'Untitled') : '',
-            };
-        }
-        const box = $('gMeet'), key = JSON.stringify(rows);
-        $('gmPeople').classList.toggle('warn', !!(e && e.tentative));
-        ['gmLabel', 'gmTitle', 'gmWhen', 'gmWhere', 'gmOrg', 'gmPeople', 'gmThen'].forEach(id => B.setText(id, rows[id] || ''));
-        if (box._k === key) return;
-        box._k = key;
-        // Empty rows take no space; then drop from the bottom until it fits.
-        const els = Array.from(box.children);
-        els.forEach(el => el.classList.toggle('cut', !el.textContent));
-        for (let i = els.length - 1; i > 1 && box.scrollHeight > box.clientHeight + 1; i--) els[i].classList.add('cut');
+        const bad = (link && link !== 'LINKED' && link !== 'UPDATING') || t - lastOk > STALE_MS;
+        $('gDot').hidden = !bad;
     }
 
     function render(now) {
@@ -654,7 +616,7 @@ body.live[data-screen="live"] { background: #2a0509; }
     B.start();
     setInterval(pollAgents, AG_POLL_MS);
     pollAgents();
-    if (/^(glance|glance-tent|stale)$/.test(window.POCKET_FIXTURE || '')) glanceUntil = Date.now() + 3600e3;
+    if (/^(glance|glance-tent|glance-low|stale)$/.test(window.POCKET_FIXTURE || '')) glanceUntil = Date.now() + 3600e3;
 })();
 </script>
 </body>
