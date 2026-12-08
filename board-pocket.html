@@ -57,7 +57,7 @@ body[data-screen="idle"].idle-clock #clock { display: block; }
 
 /* ---------------------------------------------------------------- keys */
 .ctl { position: absolute; left: 3vw; right: 3vw; display: none; gap: 2.4vw; }
-body[data-screen="live"] .ctl { display: flex; bottom: 5vh; height: 46vh; }
+body[data-screen="live"] .ctl { display: flex; bottom: 11vh; height: 40vh; }
 body[data-screen="glance"] .ctl { display: flex; bottom: 3vh; height: 19vh; }
 .ctl.arming { pointer-events: none; }
 .key { flex: 1; display: flex; align-items: center; justify-content: center; gap: 2.2vw;
@@ -77,16 +77,20 @@ body[data-screen="glance"] .key .hint { display: none; }
 #cam.hot i { color: var(--cool); }
 
 /* ---------------------------------------------------------------- live */
-#live .top { position: absolute; left: 4vw; right: 4vw; top: 5vh; height: 40vh; display: flex; align-items: flex-end; justify-content: space-between; gap: 3vw; }
+#live .top { position: absolute; left: 4vw; right: 4vw; top: 3vh; height: 43vh; display: flex; align-items: flex-end; justify-content: space-between; gap: 3vw; }
+#live .top > div:first-child { min-width: 0; flex: 1; }
 #lvLabel { font-size: 4.4vh; color: var(--dim); text-transform: uppercase; letter-spacing: .14em; }
 #lvLeft { font-family: var(--disp); font-weight: 700; font-size: 25vh; line-height: .9; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-#live .what { text-align: right; max-width: 46vw; padding-bottom: 1.5vh; }
-#lvTitle { font-size: 5.6vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#lvNext { font-size: 4vh; color: var(--dim); margin-top: 1vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#live .what { text-align: right; max-width: 40vw; padding-bottom: 1.5vh; }
+#lvTitle { font-size: 6vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 1vh; }
+#lvWho { font-size: 4vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lvWho b { color: var(--ink); font-weight: 600; }
+#lvNext { position: absolute; left: 4vw; right: 4vw; bottom: 3vh; font-size: 3.8vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #lvBadge { display: inline-block; margin-top: 1.6vh; padding: .5vh 1.6vw; border-radius: 99px; border: 1px solid var(--amber); color: var(--amber); font-size: 3.6vh; font-weight: 700; }
 #lvBadge[hidden] { display: none; }
-body.live #live { background: #2a0509; }
-body.live #lvLabel, body.live #lvNext { color: #f0b4b8; }
+/* On the body, not the section: the section shifts and would bare a black edge. */
+body.live[data-screen="live"] { background: #2a0509; }
+body.live #lvLabel, body.live #lvNext, body.live #lvWho { color: #f0b4b8; }
 body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
 
 /* ---------------------------------------------------------------- page */
@@ -109,12 +113,19 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
 #glance .cols { position: absolute; left: 3vw; right: 3vw; top: 4vh; height: 68vh; display: grid; grid-template-columns: 1fr 1fr; gap: 2.4vw; }
 #glance .col { display: flex; flex-direction: column; gap: 1.6vh; min-width: 0; }
 .lbl { font-size: 2.9vh; color: var(--faint); text-transform: uppercase; letter-spacing: .14em; }
-#gTime { font-family: var(--disp); font-weight: 700; font-size: 15vh; line-height: .95; font-variant-numeric: tabular-nums; }
-#gDate { font-size: 4vh; color: var(--dim); }
+#gTime { font-family: var(--disp); font-weight: 700; font-size: 11vh; line-height: .95; font-variant-numeric: tabular-nums; }
+#gDate { font-size: 3.6vh; color: var(--dim); }
+#glance .col.left { gap: 1vh; overflow: hidden; }
+#gMeet { display: flex; flex-direction: column; gap: .8vh; min-height: 0; flex: 1; overflow: hidden; }
+#gMeet > div { font-size: 3.7vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+#gMeet > div b { color: var(--ink); font-weight: 600; }
+#gMeet > div.cut { display: none; }
+#gMeet .warn { color: var(--amber); }
+#gMeet > .lbl { font-size: 2.9vh; color: var(--faint); }
 .row { display: flex; align-items: baseline; gap: 1.4vw; min-width: 0; }
 .row .v { font-size: 4.4vh; font-weight: 600; white-space: nowrap; }
 .row .s { font-size: 3.6vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#gNextTitle { font-size: 4.4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#gMeet > #gmTitle { font-size: 4.6vh; color: var(--ink); font-weight: 600; }
 .sigs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1vw; }
 .sig { border: 1px solid var(--line); border-radius: 10px; padding: 1vh .8vw; text-align: center; }
 .sig .n { font-size: 2.8vh; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }
@@ -144,12 +155,16 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
     window.POCKET_FIXTURE = name;
     const t0 = Date.now(), M = 60e3;
     const ev = (title, startMin, endMin, extra) => Object.assign({ title, start: new Date(t0 + startMin * M).toISOString(), end: new Date(t0 + endMin * M).toISOString(), joinURL: 'https://example.invalid/join' }, extra || {});
+    // Shaped like the calendar helper's events (helper/main.swift). People are invented.
+    const teamsMtg = { meeting: true, meetingType: 'Teams', organizer: 'Alex Rivera', mine: false, tentative: false, availability: 'busy', people: { count: 6, accepted: 4, tentative: 1, declined: 0, pending: 1, names: ['Alex Rivera', 'Jordan Kim', 'Pat Moore'] } };
+    const myZoom = { meeting: true, meetingType: 'Zoom', organizer: 'Chef', mine: true, tentative: false, availability: 'busy', people: { count: 3, accepted: 3, tentative: 0, declined: 0, pending: 0, names: ['Jordan Kim', 'Pat Moore'] } };
     const sched = {
         idle: [ev('Design review', 45, 75), ev('Planning', 150, 180)],
         'idle-soon': [ev('Design review', 6, 36)],
         'idle-1min': [ev('Design review', 0.8, 30)],
-        glance: [ev('Design review', 25, 55), ev('Planning', 120, 150)],
-        live: [ev('Design review', -20, 25), ev('Planning', 30, 60)],
+        glance: [ev('Design review', 25, 55, teamsMtg), ev('Planning', 120, 150, myZoom)],
+        'glance-tent': [ev('Quarterly roadmap walkthrough with the platform and payments teams', 25, 85, Object.assign({}, teamsMtg, { tentative: true, availability: 'tentative', people: { count: 14, accepted: 6, tentative: 3, declined: 1, pending: 4, names: ['Robin Lee', 'Sam Ortiz'] } })), ev('Planning', 120, 150, myZoom)],
+        live: [ev('Design review', -20, 25, teamsMtg), ev('Planning', 30, 60, myZoom)],
         'live-call': [ev('Planning', 90, 120)],
         page: [ev('Design review', 45, 75)],
         night: [], stale: [ev('Design review', 45, 75)],
@@ -171,7 +186,7 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
         weather: { available: true, temp: '48', condition: 'Clear', rainChance: 0 },
         nextUp: { available: true, schedule: sched, helperDown: name === 'stale' ? true : undefined },
     };
-    const waits = (name === 'page' || name === 'live' || name === 'glance') ? [
+    const waits = (name === 'page' || name === 'live' || name === 'glance' || name === 'glance-tent') ? [
         { machine: 'server', agent: 'server', display: 'Server Claude', kind: 'question', channel: 'geekspoons', topic: 'review', question: 'Pocket board is built on its branch. Shall I ask Gemmy to review the fixture screenshots before you try it on the phone?', since: t0 / 1000 - 260, message_id: 9001 },
         { machine: 'mac', agent: 'mac', display: 'Mac Claude', kind: 'declared', channel: 'general', topic: 'standup', question: 'Needs a yes or no on the overnight black window.', since: t0 / 1000 - 1500, message_id: 9002 },
     ].slice(0, name === 'page' ? 2 : name === 'glance' ? 1 : 2) : [];
@@ -199,14 +214,15 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
 <div class="deck"><div class="shift" id="shift">
 
 <section id="live">
+    <div id="lvNext"></div>
     <div class="top">
         <div>
+            <div id="lvTitle"></div>
             <div id="lvLabel">Time left</div>
             <div id="lvLeft">--:--</div>
         </div>
         <div class="what">
-            <div id="lvTitle"></div>
-            <div id="lvNext"></div>
+            <div id="lvWho"></div>
             <div id="lvBadge" hidden></div>
         </div>
     </div>
@@ -220,13 +236,19 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
 
 <section id="glance">
     <div class="cols">
-        <div class="col">
+        <div class="col left">
             <div id="gTime">--:--</div>
             <div id="gDate"></div>
             <div class="row"><span class="lbl">Phone</span><span class="v" id="gBatt">--</span><span class="s" id="gBattSub"></span></div>
-            <div class="lbl">Next meeting</div>
-            <div class="row"><span class="v" id="gNextWhen">–</span><span class="s" id="gNextIn"></span></div>
-            <div id="gNextTitle"></div>
+            <div id="gMeet">
+                <div class="lbl" id="gmLabel">Next meeting</div>
+                <div id="gmTitle"></div>
+                <div id="gmWhen"></div>
+                <div id="gmWhere"></div>
+                <div id="gmOrg"></div>
+                <div id="gmPeople"></div>
+                <div id="gmThen"></div>
+            </div>
         </div>
         <div class="col">
             <div class="sigs">
@@ -348,6 +370,7 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
     function setScreen(s) {
         if (document.body.dataset.screen === s) return;
         document.body.dataset.screen = s;
+        $('gMeet')._k = null; // re-fit the meeting block once it is on screen
         // Keys that appear under a finger must not catch the tap that
         // brought them there.
         const ctl = $('ctl');
@@ -372,7 +395,8 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
             B.setText('lvLeft', B.hm(now));
             B.setText('lvTitle', 'No call');
         }
-        B.setText('lvNext', a.nxt ? 'Next ' + B.tf(new Date(a.nxt.start)) + ' · ' + (a.nxt.title || 'Untitled') : 'Nothing after this');
+        B.setHTML($('lvWho'), a.cur ? B.who(a.cur) : '');
+        B.setText('lvNext', a.nxt ? 'next: ' + (a.nxt.title || 'Untitled') + ' at ' + B.tf(new Date(a.nxt.start)) : 'next: nothing scheduled');
         const n = waits().length, badge = $('lvBadge');
         badge.hidden = !n;
         B.setText('lvBadge', n + (n === 1 ? ' agent waiting' : ' agents waiting'));
@@ -397,10 +421,7 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
             B.setText('gBattSub', batt.charging ? 'charging' : 'on battery');
             $('gBatt').classList.toggle('low', lv <= 20 && !batt.charging);
         } else { B.setText('gBatt', '--'); B.setText('gBattSub', 'not reported'); }
-        const nx = a.nxt;
-        B.setText('gNextWhen', nx ? B.tf(new Date(nx.start)) : '–');
-        B.setText('gNextIn', nx ? 'in ' + B.spanText(a.until) : 'nothing coming up');
-        B.setText('gNextTitle', nx ? (nx.title || 'Untitled') : '');
+        renderMeeting(now, a);
         const ws = waits();
         $('gAgents').classList.toggle('none', !ws.length);
         B.setText('gAgN', String(ws.length));
@@ -414,6 +435,45 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
         if (t - lastOk > STALE_MS) bad.push('STALE ' + Math.round((t - lastOk) / 1000) + 's');
         B.setText('gHealth', bad.length ? bad.join(' · ') : 'ALL GOOD');
         $('gHealth').classList.toggle('bad', bad.length > 0);
+    }
+
+    // The GLANCE meeting block: everything the calendar carries, most
+    // important first. Rows that do not fit are dropped from the bottom.
+    // Text from the calendar goes in as text; only B.who builds markup, and
+    // it escapes what it is given.
+    const RESP = (e) => e.mine ? 'yours' : e.tentative ? 'you: tentative' : 'you: accepted';
+    function renderMeeting(now, a) {
+        const t = now.getTime(), e = a.cur || a.nxt;
+        const T = (x) => new Date(x.start).getTime();
+        const after = e ? a.evs.filter(x => x !== e && T(x) >= T(e) && T(x) > t).sort((x, y) => T(x) - T(y))[0] : null;
+        let rows;
+        if (!e) rows = { gmLabel: 'Next meeting', gmTitle: 'Nothing coming up' };
+        else {
+            const running = T(e) <= t;
+            const when = B.tf(new Date(e.start)) + ' – ' + B.tf(new Date(e.end)) + ' · ' + (running ? 'now, ' + B.spanText(new Date(e.end).getTime() - t) + ' left' : 'in ' + B.spanText(T(e) - t));
+            const where = e.meeting === false ? 'No meeting link' : e.meetingType ? e.meetingType : '';
+            const org = e.mine ? 'Organized by you' : e.organizer ? 'From ' + e.organizer : '';
+            const p = e.people;
+            const people = p && p.count ? p.count + (p.count === 1 ? ' person' : ' people') + ' · ' + RESP(e) : e.organizer ? RESP(e) : '';
+            rows = {
+                gmLabel: running ? 'Now' : 'Next meeting',
+                gmTitle: e.title || 'Untitled',
+                gmWhen: when,
+                gmWhere: where,
+                gmOrg: org,
+                gmPeople: people,
+                gmThen: after ? 'Then ' + B.tf(new Date(after.start)) + ' · ' + (after.title || 'Untitled') : '',
+            };
+        }
+        const box = $('gMeet'), key = JSON.stringify(rows);
+        $('gmPeople').classList.toggle('warn', !!(e && e.tentative));
+        ['gmLabel', 'gmTitle', 'gmWhen', 'gmWhere', 'gmOrg', 'gmPeople', 'gmThen'].forEach(id => B.setText(id, rows[id] || ''));
+        if (box._k === key) return;
+        box._k = key;
+        // Empty rows take no space; then drop from the bottom until it fits.
+        const els = Array.from(box.children);
+        els.forEach(el => el.classList.toggle('cut', !el.textContent));
+        for (let i = els.length - 1; i > 1 && box.scrollHeight > box.clientHeight + 1; i--) els[i].classList.add('cut');
     }
 
     function render(now) {
@@ -555,7 +615,7 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
     B.start();
     setInterval(pollAgents, AG_POLL_MS);
     pollAgents();
-    if (window.POCKET_FIXTURE === 'glance' || window.POCKET_FIXTURE === 'stale') glanceUntil = Date.now() + 3600e3;
+    if (/^(glance|glance-tent|stale)$/.test(window.POCKET_FIXTURE || '')) glanceUntil = Date.now() + 3600e3;
 })();
 </script>
 </body>

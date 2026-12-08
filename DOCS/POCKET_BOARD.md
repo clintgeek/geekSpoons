@@ -23,7 +23,9 @@ Exactly one screen shows at a time (`body[data-screen]`).
    running now.
    - Three big buttons in a row: MIC, PTT (push to talk), CAMERA. Each acts
      on one tap (PTT acts while held, as on every board).
-   - Time left in the meeting (counts up on a call with nothing scheduled).
+   - The current meeting's title above the time left (time left counts up on
+     a call with nothing scheduled), and who is in it beside it.
+   - `next: <title> at <start>` in small text below the buttons.
    - A small count badge when agents are waiting.
    - The whole layout shifts a few pixels each minute.
 2. **PAGE**: an agent is waiting on Chef. One card per wait: who, what (the
@@ -39,8 +41,7 @@ Exactly one screen shows at a time (`body[data-screen]`).
    the 20 seconds.
    - Two columns plus a control row (MIC, PTT, CAMERA) along the bottom.
    - Left: time and date; the phone's battery and charging state (from
-     `navigator.getBattery()`); next meeting (start time, how long until,
-     title).
+     `navigator.getBattery()`); the meeting block (below).
    - Right: unread counts for Teams, Slack, Outlook and Messages; agents
      waiting (count and the first item); weather; what's playing.
    - Health: `HELPER DOWN` (and the other calendar sync faults the core
@@ -51,6 +52,27 @@ Order: LIVE, then a GLANCE Chef has asked for (its 20 s), then PAGE, then
 IDLE. A tap on a PAGE card's background (not ACK) opens GLANCE too, so the
 sheet is reachable while agents wait. A wait arriving during LIVE shows only
 as the badge.
+
+### GLANCE meeting block (Chef, #1338)
+
+As much as fits, in this order; rows are dropped from the bottom when space
+runs out, and empty rows take no space. The meeting is the one running, or
+else the next one.
+
+1. Title.
+2. Start – end, and how long until it starts (`now, N min left` if running).
+3. Where: the kind of join link (Teams, Zoom, Meet, Webex) or `No meeting
+   link`. The link itself is never shown. Rooms are not shown: the calendar
+   data does not carry a location (see missing fields).
+4. Organizer (`Organized by you` for Chef's own).
+5. Attendee count and Chef's response: `yours`, `you: tentative` (amber) or
+   `you: accepted`. The response is read from the event's availability, so
+   an unanswered invite Exchange marks busy reads as accepted.
+6. The meeting after that: start time and title.
+
+Only fields the calendar helper already writes are used (`title`, `start`,
+`end`, `meeting`, `meetingType`, `organizer`, `mine`, `people.count`,
+`tentative`). With the ICS fallback, rows 4 and 5 are absent.
 
 ## The particle clock (IDLE)
 
