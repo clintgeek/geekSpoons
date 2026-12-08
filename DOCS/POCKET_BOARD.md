@@ -11,6 +11,10 @@ on a stand by the keyboard, always on charge. It is one more board design,
 others. It uses the same `/api/status` poll as the tablet, through the same
 nginx. The phone holds no tokens and no accounts.
 
+- **Opens by itself on the phone** (Chef, #1359): the home address `/` on a
+  touch screen whose short side is under 480 CSS px goes to `/pocket`
+  (`board-core.js`). The Fire (961×577 or more) stays on the home design. A
+  design picked by name stays put, and `/?stay` keeps the home design.
 - Page size: about **823×411 CSS px** (2880×1440 panel). Size in `vw`/`vh`,
   test at 823×411.
 - The panel is OLED: anything static burns in. Burn-in rules are part of done.
