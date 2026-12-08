@@ -32,6 +32,15 @@ for item in (env.get("AGENT_BRIDGES") or ""):gmatch("[^,%s]+") do
     table.insert(names, item:match("^([^|]*)") or "?")
 end
 
+-- Waits the owner has acknowledged on a board, so they stop showing.
+-- key -> os.time() of the ack. The key is the board's (machine|agent|id),
+-- so a new message from the same agent shows again. Kept in hs.settings
+-- so a reload doesn't bring them back; pruned after ACK_KEEP.
+local SETTINGS_ACKED = "agents.acked"
+local ACK_KEEP = 14 * 24 * 3600
+local ACK_MAX = 200
+local acked = hs.settings.get(SETTINGS_ACKED) or {}
+
 local raw = nil      -- the script's last good output, as JSON text
 local rawAt = 0
 local refreshTimer = nil
@@ -86,20 +95,49 @@ local function refresh()
     end)
 end
 
+-- Acknowledge one wait. False if the key is unusable.
+function agents.ack(key)
+    if type(key) ~= "string" or #key == 0 or #key > 300 or key:find("[%c]") then return false end
+    local now = os.time()
+    local kept, n = {}, 0
+    for k, at in pairs(acked) do
+        if type(at) == "number" and now - at < ACK_KEEP then kept[k] = at; n = n + 1 end
+    end
+    if n >= ACK_MAX then
+        -- drop the oldest so the list cannot grow without bound
+        local oldK, oldAt = nil, math.huge
+        for k, at in pairs(kept) do if at < oldAt then oldK, oldAt = k, at end end
+        if oldK then kept[oldK] = nil end
+    end
+    kept[key] = now
+    acked = kept
+    hs.settings.set(SETTINGS_ACKED, acked)
+    return true
+end
+
+local function ackedJSON()
+    local keys = {}
+    for k in pairs(acked) do table.insert(keys, k) end
+    if #keys == 0 then return "[]" end
+    local ok, text = pcall(hs.json.encode, keys)
+    return ok and text or "[]"
+end
+
 -- The body of /api/agents, as JSON text. The script's output is passed
 -- through as it was written instead of being decoded and encoded again, so
 -- an empty list stays a list.
 --   {"enabled":false}                               not configured
 --   {"enabled":true,"now":N,"age":S,"data":{...}}   data: what the script printed
 --   {"enabled":true,"now":N,"data":null,"machines":[...]}   blind: no fresh answer
+-- Both enabled forms also carry "acked":[keys], the waits the board hides.
 function agents.getJSON()
     if #specs == 0 then return '{"enabled":false}' end
     local now = os.time()
     if raw and now - rawAt <= MAX_AGE then
-        return '{"enabled":true,"now":' .. now .. ',"age":' .. (now - rawAt) .. ',"data":' .. raw .. '}'
+        return '{"enabled":true,"now":' .. now .. ',"acked":' .. ackedJSON() .. ',"age":' .. (now - rawAt) .. ',"data":' .. raw .. '}'
     end
     local ok, list = pcall(hs.json.encode, names)
-    return '{"enabled":true,"now":' .. now .. ',"data":null,"machines":' .. (ok and list or "[]") .. '}'
+    return '{"enabled":true,"now":' .. now .. ',"acked":' .. ackedJSON() .. ',"data":null,"machines":' .. (ok and list or "[]") .. '}'
 end
 
 function agents.start()

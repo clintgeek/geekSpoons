@@ -402,6 +402,14 @@ local function handleRequest(method, path, headers, body)
             at = os.time(),
         }
         return jsonResponse({status = "ok"})
+    elseif path:find("/api/action/agents_ack", 1, true) then
+        -- The owner dismissed a wait on the agents strip (agents.lua).
+        local key = path:match("[?&]key=([^&]+)")
+        if key then key = key:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end) end
+        if not agents.ack(key) then
+            return jsonResponse({status = "error", error = "bad key"})
+        end
+        return jsonResponse({status = "ok"})
     elseif path:find("/api/action/join_meeting", 1, true) then
         local url = path:match("url=([^&]+)")
         if not url then

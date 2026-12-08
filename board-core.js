@@ -269,6 +269,7 @@ window.Board = (function () {
             if (act) { post(act.dataset.act).catch(() => {}); setTimeout(poll, 300); return; }
             const join = e.target.closest('[data-join]');
             if (join) { post('join_meeting?url=' + encodeURIComponent(join.dataset.join)).catch(() => {}); return; }
+            if (e.target.closest('#agAck')) { ackAgent(); return; }
             if (e.target.closest('#plOpen')) { openSheet('sheet'); return; }
             if (e.target.closest('.mark')) { openSheet('designs'); return; }
         });
@@ -407,8 +408,10 @@ window.Board = (function () {
     // from /api/agents (agents.lua merges what each machine's bridge says).
     // The strip is absent unless there is something to say, so its appearing
     // is the signal. One wait is shown at a time and holds still; several
-    // take turns. Only a question too long for its space slides, and only
-    // as far as it has to.
+    // take turns. A question too long for its space is cut off with an
+    // ellipsis; nothing scrolls. Each wait has an ACK key (#agAck): the Mac
+    // remembers the ack (agents.lua) and every board stops showing it. A new
+    // message from the same agent is a new wait and shows again.
     //
     // Three rules:
     //   Blind is not green. A machine whose bridge could not be read is
@@ -418,19 +421,27 @@ window.Board = (function () {
     //   markup.
     //   Nothing here is a secret: the bridges' tokens stay on the Mac.
     const AG_POLL_MS = 5000, AG_ROTATE_MS = 10000, AG_FAILS = 3;
-    const ag = { view: null, fails: 0, wasOn: false, busy: false, key: '' };
+    const ag = { view: null, fails: 0, wasOn: false, busy: false, shown: null, acked: new Set() };
     const list = (v) => Array.isArray(v) ? v : [];
+    // One wait's identity for acks: machine|agent|message id, or the
+    // question itself when the bridge gave no id.
+    B.agentKey = (w) => String(w.machine || '') + '|' + String(w.agent || '') + '|' +
+        (w.message_id != null ? String(w.message_id) : 'q:' + String(w.question || '').slice(0, 200));
     // What the strip should say, from one /api/agents answer.
     //   null (nothing to show) or { waits, blind: [labels], now, at }
-    B.agentsView = function (d, at) {
+    //   `local` is acks this page has sent that the Mac may not echo yet.
+    B.agentsView = function (d, at, local) {
         if (!d || d.enabled !== true) return null;
+        const acked = new Set(list(d.acked).map(String));
+        if (local) local.forEach(k => acked.add(k));
         if (!d.data || typeof d.data !== 'object') {
             const names = list(d.machines).map(String);
             return { waits: [], blind: names.length ? names : ['any machine'], now: +d.now || 0, at };
         }
         const machines = list(d.data.machines);
         const blind = machines.filter(m => m && m.state !== 'ok').map(m => String(m.label || m.name || '?'));
-        return { waits: list(d.data.waits).filter(w => w && typeof w === 'object'), blind, now: +d.now || 0, at };
+        const waits = list(d.data.waits).filter(w => w && typeof w === 'object' && !acked.has(B.agentKey(w)));
+        return { waits, blind, now: +d.now || 0, at };
     };
     function pollAgents() {
         if (!$('agents') || ag.busy || document.hidden) return;
@@ -439,7 +450,13 @@ window.Board = (function () {
         const kill = setTimeout(() => ctl.abort(), 4000);
         fetch('/api/agents', { signal: ctl.signal })
             .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-            .then(d => { ag.fails = 0; ag.view = B.agentsView(d, Date.now()); ag.wasOn = !!(d && d.enabled === true); })
+            .then(d => {
+                ag.fails = 0;
+                // Once the Mac echoes an ack, this page need not hold it.
+                list(d && d.acked).forEach(k => ag.acked.delete(String(k)));
+                ag.view = B.agentsView(d, Date.now(), ag.acked);
+                ag.wasOn = !!(d && d.enabled === true);
+            })
             .catch(() => {
                 // Only a board that has seen the feature switched on may call
                 // silence "unknown"; otherwise a Mac without it would nag.
@@ -452,7 +469,7 @@ window.Board = (function () {
         if (!el) return;
         const v = ag.view, on = !!v && (v.waits.length > 0 || v.blind.length > 0);
         if (document.body.classList.contains('agents-on') !== on) document.body.classList.toggle('agents-on', on);
-        if (!on) { ag.key = ''; return; }
+        if (!on) { ag.shown = null; return; }
         const n = v.waits.length, i = n ? Math.floor(t / AG_ROTATE_MS) % n : 0, w = n ? v.waits[i] : null;
         const declared = !!w && w.kind === 'declared';
         flagEl(el, 'declared', declared);
@@ -478,22 +495,23 @@ window.Board = (function () {
             setText('agMore', '');
             setText('agBlind', '');
         }
-        // Slide the question only when it does not fit, and only on a change
-        // of line, so a line that fits never moves.
-        const key = (w ? w.machine + '|' + w.agent + '|' + w.message_id + '|' + w.question : 'blind') + '|' + noWord + '|' + window.innerWidth;
-        if (key === ag.key) return;
-        ag.key = key;
-        const box = $('agQ'), text = $('agText');
-        if (!box || !text) return;
-        box.classList.remove('slide');
-        const over = text.scrollWidth - box.clientWidth;
-        if (over > 4) {
-            text.style.setProperty('--over', -over + 'px');
-            // Slow enough to read, quick enough to finish inside one turn.
-            text.style.animationDuration = Math.max(4, Math.min(9, over / 70)).toFixed(1) + 's';
-            void box.offsetWidth; // restart the animation for the new line
-            box.classList.add('slide');
-        }
+        ag.shown = w;
+        const ack = $('agAck');
+        if (ack) ack.hidden = !w;
+    }
+    // ACK: hide the wait on this page at once, then tell the Mac so every
+    // board drops it. If the Mac never hears, the wait comes back on its own.
+    function ackAgent() {
+        const w = ag.shown;
+        if (!w) return;
+        const key = B.agentKey(w);
+        ag.acked.add(key);
+        if (ag.view) ag.view.waits = ag.view.waits.filter(x => B.agentKey(x) !== key);
+        renderAgents(Date.now());
+        post('agents_ack?key=' + encodeURIComponent(key))
+            .then(r => { if (!r || r.status !== 'ok') ag.acked.delete(key); })
+            .catch(() => ag.acked.delete(key))
+            .finally(() => setTimeout(pollAgents, 300));
     }
     const flagEl = (el, c, want) => { if (el.classList.contains(c) !== want) el.classList.toggle(c, want); };
 

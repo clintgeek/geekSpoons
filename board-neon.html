@@ -121,10 +121,9 @@ body.agents-on .deck { grid-template-rows: 36px 6.6vh minmax(0, 1fr) 7.4vh var(-
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--disp);
 }
-.agents #agText { display: inline-block; }
-.agents #agQ.slide #agText { animation: agslide 6s ease-in-out infinite alternate; }
 .agents #agAge {
   font-family: var(--disp);
   font-weight: 700;
@@ -174,10 +173,24 @@ body.agents-on .deck { grid-template-rows: 36px 6.6vh minmax(0, 1fr) 7.4vh var(-
 .agents.blind #agKind { background: none; border: 1px dashed var(--faint); color: var(--dim); -webkit-clip-path: none; clip-path: none; }
 .agents.blind #agQ { color: var(--dim); }
 
-@keyframes agslide {
-  0%, 18% { transform: translateX(0); }
-  82%, 100% { transform: translateX(var(--over, 0)); }
+/* ACK — dismiss the wait shown; a real touch target at the strip's end */
+.agents #agAck {
+  align-self: stretch;
+  margin: 0.6vh -0.6vw 0.6vh 0;
+  padding: 0 1.6vw;
+  min-width: 44px;
+  font-family: var(--mono);
+  font-size: var(--small);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text);
+  background: none;
+  border: 1px solid var(--line-hi);
+  cursor: pointer;
 }
+.agents #agAck:active { background: var(--line-hi); }
+.agents.declared #agAck { color: var(--yl); border-color: var(--yl); }
+.agents #agAck[hidden] { display: none; }
 
 /* ---- top bar ---- */
 .bar { display: flex; align-items: center; gap: 1.4vw; min-width: 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -395,7 +408,7 @@ body[data-mode="live"] .key .name { font-size: 5.2vh; }
         <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
     </header>
 
-    <div class="agents" id="agents"><span class="dot"></span><b id="agWho"></b><span id="agKind"></span><span id="agWhere"></span><span id="agQ"><span id="agText"></span></span><span id="agAge"></span><span id="agMore"></span><span id="agBlind"></span></div>
+    <div class="agents" id="agents"><span class="dot"></span><b id="agWho"></b><span id="agKind"></span><span id="agWhere"></span><span id="agQ"><span id="agText"></span></span><span id="agAge"></span><span id="agMore"></span><span id="agBlind"></span><button id="agAck" type="button" hidden>ACK</button></div>
 
     <main class="main">
         <section class="slab">

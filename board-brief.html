@@ -90,10 +90,11 @@ body.agents-on .deck { grid-template-rows: 36px 6.6vh minmax(0, 1fr) 7.4vh var(-
 .agents #agWho { font-family: var(--disp); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--amber); }
 .agents #agKind { padding: 0.4vh 0.7vw 0.3vh; font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; border-radius: 0.5vh; background: var(--amber); color: #201400; }
 .agents #agWhere { max-width: 26vw; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
-.agents #agQ { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); }
-.agents #agText { display: inline-block; }
-.agents #agQ.slide #agText { animation: agslide 6s ease-in-out infinite alternate; }
-@keyframes agslide { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--over, 0)); } }
+.agents #agQ { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.agents #agAck { align-self: stretch; margin: 0.8vh -0.6vw 0.8vh 0; padding: 0 1.6vw; min-width: 44px; font: inherit; font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; color: var(--amber); background: none; border: 2px solid var(--amber); border-radius: 0.8vh; cursor: pointer; }
+.agents #agAck:active { background: var(--amber); color: #201400; }
+.agents.question #agAck { color: var(--dim); border-color: var(--line); }
+.agents #agAck[hidden] { display: none; }
 .agents #agAge { font-family: var(--disp); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--amber); }
 .agents #agMore, .agents #agBlind { font-size: var(--small); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
 .agents #agBlind { max-width: 20vw; overflow: hidden; text-overflow: ellipsis; padding-left: 1vw; border-left: 1px solid var(--line); }
@@ -268,7 +269,7 @@ body[data-mode="live"] .key .name { font-size: 5vh; }
         <span class="link"><span class="dot"></span><span id="linkText">LINKED</span></span>
     </header>
 
-    <div class="agents" id="agents"><span class="dot"></span><b id="agWho"></b><span id="agKind"></span><span id="agWhere"></span><span id="agQ"><span id="agText"></span></span><span id="agAge"></span><span id="agMore"></span><span id="agBlind"></span></div>
+    <div class="agents" id="agents"><span class="dot"></span><b id="agWho"></b><span id="agKind"></span><span id="agWhere"></span><span id="agQ"><span id="agText"></span></span><span id="agAge"></span><span id="agMore"></span><span id="agBlind"></span><button id="agAck" type="button" hidden>ACK</button></div>
 
     <main class="stage">
         <section class="mode m-free">
