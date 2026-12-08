@@ -171,6 +171,7 @@ body.live[data-screen="live"] { background: #2a0509; }
         join: [ev('Design review', -1, 29, teamsMtg), ev('Planning', 120, 150, myZoom)],
         page: [ev('Design review', 45, 75)],
         night: [], stale: [ev('Design review', 45, 75)],
+        'glance-novol': [ev('Design review', 25, 55, teamsMtg)], 'glance-noaudio': [ev('Design review', 25, 55, teamsMtg)],
     }[name] || [];
     const live = name === 'live';
     const status = {
@@ -194,6 +195,9 @@ body.live[data-screen="live"] { background: #2a0509; }
         { machine: 'mac', agent: 'mac', display: 'Mac Claude', kind: 'declared', channel: 'general', topic: 'standup', question: 'Needs a yes or no on the overnight black window.', since: t0 / 1000 - 1500, message_id: 9002 },
     ].slice(0, name === 'page' ? 2 : name === 'glance' ? 1 : 2) : [];
     const agents = { enabled: true, now: 0, acked: [], data: { machines: [{ name: 'mac', state: 'ok' }, { name: 'server', state: 'ok' }], waits } };
+    // Some outputs (HDMI, DisplayPort, some Bluetooth) report no level at all.
+    if (name === 'glance-novol') status.audio = { name: 'HDMI', isMuted: false };
+    if (name === 'glance-noaudio') delete status.audio;
     let statusCalls = 0;
     const json = (o) => Promise.resolve(new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } }));
     window.fetch = function (url) {
@@ -445,7 +449,7 @@ body.live[data-screen="live"] { background: #2a0509; }
         }
     }
 
-    let batt = null;
+    let batt = null, vol = { known: false, muted: false };
     if (navigator.getBattery) navigator.getBattery().then(b => { batt = b; }).catch(() => {});
     function renderGlance(now, a) {
         const t = now.getTime();
@@ -467,6 +471,8 @@ body.live[data-screen="live"] { background: #2a0509; }
             $('gBolt').hidden = !batt.charging;
             bb.classList.toggle('low', lv < 20);
         } else { B.setText('gBatt', '--'); $('gBolt').hidden = true; bb.classList.remove('low'); }
+        // No level from the Mac: a dash, never a made-up 0%.
+        if (!vol.known && !vol.muted) B.setText('volText', '–');
         // What is playing, only while something plays.
         const tr = $('track').textContent, ar = $('artist').textContent;
         B.setText('gTrack', document.body.classList.contains('player-on') ? (ar ? tr + ' · ' + ar : tr) : '');
@@ -613,10 +619,25 @@ body.live[data-screen="live"] { background: #2a0509; }
     document.addEventListener('visibilitychange', () => clock.update());
     window.PocketClock = clock;
 
+    // The shared core shows a missing volume (HDMI, DisplayPort, some
+    // Bluetooth outputs) as "0%". Read each status reply here too, so GLANCE
+    // can show "–" instead; the keys post their actions either way.
+    const coreFetch = window.fetch;
+    window.fetch = function (url) {
+        const p = coreFetch.apply(this, arguments);
+        if (String(url).startsWith('/api/status')) {
+            p.then(r => r.clone().json()).then(d => {
+                const au = d && d.audio, v = au && au.volume;
+                vol = { known: typeof v === 'number' && isFinite(v), muted: !!(au && au.isMuted) };
+            }).catch(() => {});
+        }
+        return p;
+    };
+
     B.start();
     setInterval(pollAgents, AG_POLL_MS);
     pollAgents();
-    if (/^(glance|glance-tent|glance-low|stale)$/.test(window.POCKET_FIXTURE || '')) glanceUntil = Date.now() + 3600e3;
+    if (/^(glance|glance-tent|glance-low|glance-novol|glance-noaudio|stale)$/.test(window.POCKET_FIXTURE || '')) glanceUntil = Date.now() + 3600e3;
 })();
 </script>
 </body>
