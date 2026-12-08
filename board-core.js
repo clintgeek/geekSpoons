@@ -49,6 +49,18 @@ window.Board = (function () {
         document.head.appendChild(link);
     }
 
+    // ------------------------------------------------------------ phone
+    // The home address (/) on a phone-sized touch screen goes to the Pocket
+    // board, so the phone needs no bookmark of its own. Only the home address:
+    // a design picked by name (/neon, /brief...) stays put, and ?stay keeps
+    // the home design on purpose. The Fire lays out at 961x577 or more, the
+    // Pixel 2 XL at 823x411, so a short side under 480 CSS px is a phone.
+    if ((location.pathname === '/' || location.pathname === '/index.html') &&
+        !/[?&]stay\b/.test(location.search) && navigator.maxTouchPoints > 0 &&
+        Math.min(window.innerWidth, window.innerHeight) < 480) {
+        location.replace('/pocket' + location.search);
+    }
+
     const PLAYLISTS = [
         ['Rust and Rain', 'spotify:track:1DCdIWCE5UFiObCsTSpKFv', 'spotify:playlist:0NyPLheWZbkk2wgwq7NIC8'],
         ['Peak', 'spotify:track:7zaZlzl0XhthNwH3GQcyZ0', 'spotify:playlist:7Eldq78AevyJ8vSnbGpu9d'],
