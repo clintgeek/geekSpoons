@@ -19,18 +19,28 @@ nginx. The phone holds no tokens and no accounts.
 
 Exactly one screen shows at a time (`body[data-screen]`).
 
-1. **LIVE**: the mic is live, the camera is in use, or a calendar event is
-   running now.
-   - Three big buttons in a row: MIC, PTT (push to talk), CAMERA. Each acts
-     on one tap (PTT acts while held, as on every board).
-   - The current meeting's title above the time left (time left counts up on
-     a call with nothing scheduled), and who is in it beside it.
-   - `next: <title> at <start>` in small text below the buttons.
-   - A small count badge when agents are waiting.
+1. **LIVE** (round 2, Chef #1355, Server #1358: in a meeting the
+   information is no use). Shown while on a call (mic live, camera in use,
+   or an app in a call), and as a join prompt for an accepted meeting with a
+   link from two minutes before it starts until Chef joins or it ends.
+   - Top third: one full-width key: **JOIN** (with the meeting's title) when
+     not in a call, **LEAVE** in one. LEAVE takes two taps: the first arms it
+     for 3 s and turns it amber.
+   - Bottom two thirds: MIC, PTT, CAMERA in one row, at their old dimness.
+   - When the call ends, the board goes straight back to IDLE or PAGE. That
+     meeting (by the helper's event id) does not bring LIVE back, even while
+     it is still running on the calendar.
+   - **LEAVE is not wired yet.** `meeting.lua` has no leave action; adding
+     `leave_meeting` is a `.lua` change that waits for the hardening go. It
+     is drafted on branch `pocket-leave` (Meet's Leave button; Teams
+     Cmd+Shift+H; Zoom Cmd+W to its own dialog; nothing for Slack or Webex,
+     whose keys could start a call). Until then a confirmed LEAVE says
+     "LEAVE is not wired on the Mac yet".
    - The whole layout shifts a few pixels each minute.
 2. **PAGE**: an agent is waiting on Chef. One card per wait: who, what (the
    question, cut off with an ellipsis, never scrolled), where and how long.
-   Each card has an ACK button that goes through the existing `agents_ack`
+   Each card's headline is `#channel > topic`, large and bold; who is
+   waiting and what they want sit under it. Each card has an ACK button that goes through the existing `agents_ack`
    path, exactly as the strip on the other boards does.
 3. **IDLE**: chosen by URL.
    - `?idle=clock` (default): the particle clock.
@@ -82,7 +92,8 @@ Only fields the calendar helper already writes are used (`title`, `start`,
 - Particles always drift a little, so no pixel is held lit.
 - Next meeting: from 10 minutes out the colour warms from cool to amber; in
   the last minute it pulses gently. With nothing coming it stays cool.
-- Average brightness capped at about 15% of full white.
+- Average brightness about 5% of full panel light (measured 5.5% at
+  823×411), capped at 15%.
 - Canvas at 30 fps, at 2× pixel density (not the phone's 3.5×). Paused while
   `document.hidden`.
 - Selected by `?clock=particles` (the default), so other renderers can be
