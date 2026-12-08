@@ -32,9 +32,10 @@
     --bg: #000;
     --panel: #0c0e12;
     --line: #1b2028;
-    --ink: #d9dee5;
-    --dim: #8792a0;
-    --faint: #4d5664;
+    --ink: #f2f4f7;
+    --dim: #aab4c1;
+    --faint: #707b8a;
+    --key-dim: #8792a0;
     --red: #ff2e3a;
     --amber: #f5b638;
     --cool: #6fa8ff;
@@ -57,14 +58,14 @@ body[data-screen="idle"].idle-clock #clock { display: block; }
 
 /* ---------------------------------------------------------------- keys */
 .ctl { position: absolute; left: 3vw; right: 3vw; display: none; gap: 2.4vw; }
-body[data-screen="live"] .ctl { display: flex; bottom: 11vh; height: 40vh; }
+body[data-screen="live"] .ctl { display: flex; bottom: 4vh; height: 58vh; }
 body[data-screen="glance"] .ctl { display: flex; bottom: 3vh; height: 19vh; }
 .ctl.arming { pointer-events: none; }
 .key { flex: 1; display: flex; align-items: center; justify-content: center; gap: 2.2vw;
-    border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
-.key i { font-size: 11vh; color: var(--dim); }
+    border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: #d9dee5; }
+.key i { font-size: 11vh; color: var(--key-dim); }
 .key .nm { font-family: var(--disp); font-weight: 700; font-size: 6vh; letter-spacing: .04em; }
-.key .hint { display: block; font-size: 3.6vh; color: var(--dim); font-weight: 500; letter-spacing: 0; margin-top: .4vh; }
+.key .hint { display: block; font-size: 3.6vh; color: var(--key-dim); font-weight: 500; letter-spacing: 0; margin-top: .4vh; }
 body[data-screen="glance"] .key i { font-size: 7.5vh; }
 body[data-screen="glance"] .key .nm { font-size: 4.4vh; }
 body[data-screen="glance"] .key .hint { display: none; }
@@ -77,21 +78,21 @@ body[data-screen="glance"] .key .hint { display: none; }
 #cam.hot i { color: var(--cool); }
 
 /* ---------------------------------------------------------------- live */
-#live .top { position: absolute; left: 4vw; right: 4vw; top: 3vh; height: 43vh; display: flex; align-items: flex-end; justify-content: space-between; gap: 3vw; }
-#live .top > div:first-child { min-width: 0; flex: 1; }
-#lvLabel { font-size: 4.4vh; color: var(--dim); text-transform: uppercase; letter-spacing: .14em; }
-#lvLeft { font-family: var(--disp); font-weight: 700; font-size: 25vh; line-height: .9; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-#live .what { text-align: right; max-width: 40vw; padding-bottom: 1.5vh; }
-#lvTitle { font-size: 6vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 1vh; }
-#lvWho { font-size: 4vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#lvWho b { color: var(--ink); font-weight: 600; }
-#lvNext { position: absolute; left: 4vw; right: 4vw; bottom: 3vh; font-size: 3.8vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#lvBadge { display: inline-block; margin-top: 1.6vh; padding: .5vh 1.6vw; border-radius: 99px; border: 1px solid var(--amber); color: var(--amber); font-size: 3.6vh; font-weight: 700; }
-#lvBadge[hidden] { display: none; }
+/* Chef, #1355: in a meeting the information is no use. Top third: one
+   full-width JOIN or LEAVE. Bottom two thirds: the three keys. */
+#lvAct { position: absolute; left: 3vw; right: 3vw; top: 4vh; height: 27vh; border-radius: 18px;
+    border: 1px solid var(--line); background: var(--panel); color: #d9dee5;
+    display: flex; align-items: center; justify-content: center; gap: 2.4vw; }
+#lvAct i { font-size: 10vh; color: var(--key-dim); }
+#lvAct .nm { font-family: var(--disp); font-weight: 700; font-size: 8vh; letter-spacing: .06em; }
+#lvAct .sub { display: block; font-size: 3.6vh; color: var(--key-dim); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
+#lvAct.join { border-color: #2f7a5a; }
+#lvAct.join i { color: #4fd1a5; }
+#lvAct.leave.confirm { background: var(--amber); border-color: var(--amber); color: #000; }
+#lvAct.leave.confirm i, #lvAct.leave.confirm .sub { color: #000; }
+#lvAct.none { opacity: .5; }
 /* On the body, not the section: the section shifts and would bare a black edge. */
 body.live[data-screen="live"] { background: #2a0509; }
-body.live #lvLabel, body.live #lvNext, body.live #lvWho { color: #f0b4b8; }
-body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
 
 /* ---------------------------------------------------------------- page */
 #page { padding: 5vh 3vw; }
@@ -100,9 +101,9 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
 #pgMore { font-size: 3.8vh; color: var(--dim); }
 #cards { display: flex; gap: 2vw; height: 77vh; margin-top: 2vh; }
 .card { flex: 1; min-width: 0; display: flex; flex-direction: column; border: 1px solid #3a2e14; border-radius: 16px; background: #0d0b06; padding: 2.6vh 1.8vw; }
-.card .who { font-family: var(--disp); font-weight: 700; font-size: 5.4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .kind { color: var(--amber); font-size: 3.4vh; text-transform: uppercase; letter-spacing: .1em; margin-top: .4vh; }
-.card .where { color: var(--faint); font-size: 3.2vh; margin-top: .6vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .who { font-size: 4.4vh; font-weight: 600; color: var(--dim); margin-top: 1vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .kind { color: var(--amber); font-size: 3.2vh; text-transform: uppercase; letter-spacing: .1em; margin-left: 1.2vw; }
+.card .where { color: var(--ink); font-family: var(--disp); font-size: 6vh; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .q { flex: 1; font-size: 4.4vh; line-height: 1.3; margin-top: 1.6vh; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
 .card .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 1.4vh; }
 .card .age { color: var(--dim); font-size: 3.4vh; }
@@ -154,7 +155,7 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
     if (!name) return;
     window.POCKET_FIXTURE = name;
     const t0 = Date.now(), M = 60e3;
-    const ev = (title, startMin, endMin, extra) => Object.assign({ title, start: new Date(t0 + startMin * M).toISOString(), end: new Date(t0 + endMin * M).toISOString(), joinURL: 'https://example.invalid/join' }, extra || {});
+    const ev = (title, startMin, endMin, extra) => Object.assign({ id: 'fixture-' + title.toLowerCase().replace(/[^a-z]+/g, '-') + ':' + startMin, title, start: new Date(t0 + startMin * M).toISOString(), end: new Date(t0 + endMin * M).toISOString(), joinURL: 'https://example.invalid/join' }, extra || {});
     // Shaped like the calendar helper's events (helper/main.swift). People are invented.
     const teamsMtg = { meeting: true, meetingType: 'Teams', organizer: 'Alex Rivera', mine: false, tentative: false, availability: 'busy', people: { count: 6, accepted: 4, tentative: 1, declined: 0, pending: 1, names: ['Alex Rivera', 'Jordan Kim', 'Pat Moore'] } };
     const myZoom = { meeting: true, meetingType: 'Zoom', organizer: 'Chef', mine: true, tentative: false, availability: 'busy', people: { count: 3, accepted: 3, tentative: 0, declined: 0, pending: 0, names: ['Jordan Kim', 'Pat Moore'] } };
@@ -166,6 +167,8 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
         'glance-tent': [ev('Quarterly roadmap walkthrough with the platform and payments teams', 25, 85, Object.assign({}, teamsMtg, { tentative: true, availability: 'tentative', people: { count: 14, accepted: 6, tentative: 3, declined: 1, pending: 4, names: ['Robin Lee', 'Sam Ortiz'] } })), ev('Planning', 120, 150, myZoom)],
         live: [ev('Design review', -20, 25, teamsMtg), ev('Planning', 30, 60, myZoom)],
         'live-call': [ev('Planning', 90, 120)],
+        'join-soon': [ev('Design review', 1.5, 31, teamsMtg)],
+        join: [ev('Design review', -1, 29, teamsMtg), ev('Planning', 120, 150, myZoom)],
         page: [ev('Design review', 45, 75)],
         night: [], stale: [ev('Design review', 45, 75)],
     }[name] || [];
@@ -199,6 +202,8 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
         if (u.startsWith('/api/status')) return name === 'stale' && statusCalls++ > 0 ? Promise.reject(new Error('fixture: Mac not answering')) : json(status);
         if (u.startsWith('/api/agents')) { agents.now = Date.now() / 1000; return json(agents); }
         if (u.startsWith('/api/boards')) return json({ boards: [] });
+        // Today's Mac has no leave action (it is a .lua change, not yet made).
+        if (u.startsWith('/api/action/leave_meeting')) return json({ status: 'error', error: 'unknown action: leave_meeting' });
         if (u.startsWith('/api/action/')) { console.log('fixture swallowed', u); return json({ status: 'ok' }); }
         return Promise.reject(new Error('fixture: no network'));
     };
@@ -214,18 +219,7 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
 <div class="deck"><div class="shift" id="shift">
 
 <section id="live">
-    <div id="lvNext"></div>
-    <div class="top">
-        <div>
-            <div id="lvTitle"></div>
-            <div id="lvLabel">Time left</div>
-            <div id="lvLeft">--:--</div>
-        </div>
-        <div class="what">
-            <div id="lvWho"></div>
-            <div id="lvBadge" hidden></div>
-        </div>
-    </div>
+    <button id="lvAct" class="none"><i id="lvActIcon" class="ph-bold ph-phone"></i><span><span class="nm" id="lvActName">NO CALL</span><span class="sub" id="lvActSub"></span></span></button>
 </section>
 
 <section id="page">
@@ -331,9 +325,10 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
                 const c = document.createElement('div');
                 c.className = 'card';
                 const el = (cls, text, tag) => { const e = document.createElement(tag || 'div'); e.className = cls; e.textContent = text; return e; };
-                c.appendChild(el('who', String(w.display || w.agent || 'Agent')));
-                c.appendChild(el('kind', w.kind === 'declared' ? 'needs you' : 'asked'));
-                c.appendChild(el('where', w.direct ? 'direct message' : '#' + (w.channel || '?') + ' > ' + (w.topic || '?')));
+                c.appendChild(el('where', w.direct ? 'Direct message' : '#' + (w.channel || '?') + ' > ' + (w.topic || '?')));
+                const who = el('who', String(w.display || w.agent || 'Agent'));
+                who.appendChild(el('kind', w.kind === 'declared' ? 'needs you' : 'asked', 'span'));
+                c.appendChild(who);
                 c.appendChild(el('q', String(w.question || '')));
                 const foot = el('foot', '');
                 foot.appendChild(el('age', ''));
@@ -357,11 +352,12 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
         const t = now.getTime();
         const talk = $('talk').classList.contains('hot');
         const current = document.body.dataset.screen;
+        const canJoin = joinable(now, a); // every tick: it also notices a call ending
         // A held talk key keeps whatever is under the finger.
         if (talk) return current;
         const micLive = document.body.classList.contains('live');
         const camOn = $('cam').classList.contains('hot');
-        if (micLive || camOn || a.inCall || a.cur) return 'live';
+        if (micLive || camOn || a.inCall || canJoin) return 'live';
         // A glance Chef asked for (a tap) stands for its 20 s, even over a page.
         if (t < glanceUntil) return 'glance';
         if (waits().length) return 'page';
@@ -379,27 +375,69 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
         clock.update();
     }
 
-    function renderLive(now, a) {
+    // The meeting the JOIN key is for: from two minutes before it starts
+    // until Chef joins (or it ends), accepted, with a link, and not one Chef
+    // has already left. Leaving -- by LEAVE here, or by the call simply
+    // ending while the meeting is still on the calendar -- sends the board
+    // back to IDLE or PAGE for the rest of that meeting. Meetings are known
+    // by the calendar helper's event id (start and title when there is none).
+    const JOIN_BEFORE = 2 * MIN;
+    const mkey = (e) => e ? (e.id ? 'id:' + e.id : e.start + '|' + (e.title || '')) : '';
+    let leftKey = '', wasInCall = false, callKey = '';
+    function joinTarget(now, a) {
         const t = now.getTime();
-        $('live').classList.toggle('closing', !!a.cur && a.closing);
-        if (a.cur) {
-            B.setText('lvLabel', a.closing ? 'Wrap up' : 'Time left');
-            B.setText('lvLeft', B.countdown(a.left));
-            B.setText('lvTitle', a.cur.title || 'Untitled');
-        } else if (a.inCall) {
-            B.setText('lvLabel', 'On a call');
-            B.setText('lvLeft', B.countdown(a.callSince ? t - a.callSince : 0));
-            B.setText('lvTitle', 'Nothing scheduled');
-        } else {
-            B.setText('lvLabel', document.body.classList.contains('live') ? 'Mic live' : 'Camera on');
-            B.setText('lvLeft', B.hm(now));
-            B.setText('lvTitle', 'No call');
-        }
-        B.setHTML($('lvWho'), a.cur ? B.who(a.cur) : '');
-        B.setText('lvNext', a.nxt ? 'next: ' + (a.nxt.title || 'Untitled') + ' at ' + B.tf(new Date(a.nxt.start)) : 'next: nothing scheduled');
-        const n = waits().length, badge = $('lvBadge');
-        badge.hidden = !n;
-        B.setText('lvBadge', n + (n === 1 ? ' agent waiting' : ' agents waiting'));
+        const ok = (e) => e && e.joinURL && !e.tentative && mkey(e) !== leftKey &&
+            t >= new Date(e.start).getTime() - JOIN_BEFORE && t < new Date(e.end).getTime();
+        return ok(a.cur) ? a.cur : ok(a.nxt) ? a.nxt : null;
+    }
+    function joinable(now, a) {
+        // A call that ends while its meeting is still on: Chef left it.
+        if (wasInCall && a.inCall === false && callKey) leftKey = callKey;
+        if (a.inCall) callKey = mkey(a.cur || joinTarget(now, a)) || callKey;
+        else callKey = '';
+        wasInCall = !!a.inCall;
+        return !!joinTarget(now, a);
+    }
+
+    // LEAVE takes two taps: the first arms it for 3 s and turns it amber.
+    const LEAVE_ARM_MS = 3000;
+    let leaveArmedUntil = 0, leaveNote = '', leaveNoteUntil = 0;
+    function tapAct(now) {
+        const btn = $('lvAct');
+        if (!btn.classList.contains('leave')) return; // JOIN goes through data-join (board-core.js)
+        const t = Date.now();
+        if (t > leaveArmedUntil) { leaveArmedUntil = t + LEAVE_ARM_MS; render(new Date()); return; }
+        leaveArmedUntil = 0;
+        const a = B.agenda(new Date());
+        B.post('leave_meeting').then(d => {
+            if (d && d.status === 'ok') { leftKey = callKey || mkey(a.cur); }
+            else if (d && /unknown action/.test(d.error || '')) { leaveNote = 'LEAVE is not wired on the Mac yet'; leaveNoteUntil = Date.now() + 6000; }
+            else { leaveNote = 'Leave did not work: ' + ((d && d.error) || 'no answer'); leaveNoteUntil = Date.now() + 6000; }
+        }).catch(() => { leaveNote = 'Leave did not reach the Mac'; leaveNoteUntil = Date.now() + 6000; })
+          .finally(() => setTimeout(B.poll, 600));
+        render(new Date());
+    }
+
+    function renderLive(now, a) {
+        const t = now.getTime(), btn = $('lvAct'), target = joinTarget(now, a);
+        const flagAct = (c, on) => { if (btn.classList.contains(c) !== on) btn.classList.toggle(c, on); };
+        let mode = 'none', name = 'NO CALL', sub = '', icon = 'ph-phone';
+        if (a.inCall) {
+            mode = 'leave'; icon = 'ph-phone-disconnect';
+            const armed = t < leaveArmedUntil;
+            name = armed ? 'TAP AGAIN TO LEAVE' : 'LEAVE';
+            sub = t < leaveNoteUntil ? leaveNote : armed ? '' : (a.cur ? a.cur.title || '' : 'call');
+            flagAct('confirm', armed);
+        } else if (target) {
+            mode = 'join'; icon = 'ph-phone-call'; name = 'JOIN'; sub = target.title || '';
+            flagAct('confirm', false);
+        } else flagAct('confirm', false);
+        ['none', 'join', 'leave'].forEach(c => flagAct(c, c === mode));
+        if (mode === 'join') { if (btn.dataset.join !== target.joinURL) btn.dataset.join = target.joinURL; }
+        else if (btn.dataset.join) delete btn.dataset.join;
+        $('lvActIcon').className = 'ph-bold ' + icon;
+        B.setText('lvActName', name);
+        B.setText('lvActSub', sub);
         // The whole layout moves a few pixels each minute.
         const m = Math.floor(t / MIN);
         if (m !== shiftMin) {
@@ -494,6 +532,7 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
     // A tap on idle (clock or black, night too) or on a page's background
     // opens the glance; any tap on the glance keeps it up another 20 s.
     document.addEventListener('click', (e) => {
+        if (e.target.closest('#lvAct')) { tapAct(); return; }
         const ackBtn = e.target.closest('[data-ack-key]');
         if (ackBtn) { ack(ackBtn.dataset.ackKey); return; }
         const s = document.body.dataset.screen;
@@ -511,7 +550,7 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
     // 30 fps, 2x pixel density, stopped whenever it is not on screen.
     const clock = (function () {
         const cv = $('clock'), cx = cv.getContext('2d');
-        const N = 4000, FPS_MS = 1000 / 30, DPR = Math.min(2, window.devicePixelRatio || 1);
+        const N = 9500, FPS_MS = 1000 / 30, DPR = Math.min(2, window.devicePixelRatio || 1);
         let W = 0, H = 0, P = [], text = '', box = null, raf = 0, last = 0, warm = 0, pulse = false, scatterAt = 0;
         function size() {
             W = Math.round(innerWidth * DPR); H = Math.round(innerHeight * DPR);
@@ -519,7 +558,7 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
         }
         // Points inside the glyphs of s, as offsets from the text box's corner.
         function glyphPoints(s) {
-            const fs = Math.round(H * 0.42), off = document.createElement('canvas'), oc = off.getContext('2d');
+            const fs = Math.round(H * 0.5), off = document.createElement('canvas'), oc = off.getContext('2d');
             const font = '700 ' + fs + 'px "Space Grotesk", "Avenir Next", "Helvetica Neue", sans-serif';
             oc.font = font;
             const tw = Math.ceil(oc.measureText(s).width), th = Math.ceil(fs * 0.78);
@@ -570,11 +609,11 @@ body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
             const k = pulse ? 0.62 + 0.38 * Math.sin(sec * 2 * Math.PI / 1.8) : 1;
             // Cool blue to amber the long way round (violet, rose), so the
             // colours in between are never a muddy grey.
-            const hue = (215 + 185 * warm) % 360, col = 'hsla(' + hue.toFixed(0) + ',90%,' + (66 - 6 * warm).toFixed(0) + '%,';
+            const hue = (215 + 185 * warm) % 360, col = 'hsla(' + hue.toFixed(0) + ',90%,' + (72 - 8 * warm).toFixed(0) + '%,';
             const damp = Math.exp(-2.6 * dt);
             for (let pass = 0; pass < 2; pass++) {
-                cx.fillStyle = col + ((pass ? 0.92 : 0.6) * k).toFixed(3) + ')';
-                const sz = (pass ? 1.7 : 1.2) * DPR;
+                cx.fillStyle = col + ((pass ? 1 : 0.8) * k).toFixed(3) + ')';
+                const sz = (pass ? 2.8 : 2.2) * DPR;
                 for (let i = 0; i < P.length; i++) {
                     const p = P[i];
                     if (p.big !== !!pass) continue;
