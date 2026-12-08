@@ -470,6 +470,7 @@ local function handleRequest(method, path, headers, body)
         -- Actions that fire-and-forget (deferred via hs.timer)
         local actionDeferred = {
             audio_cycle        = function() audio.cycleOutput() end,
+            leave_meeting      = function() meeting.leave() end,
             audio_volup        = function() audio.volumeUp() end,
             audio_voldown      = function() audio.volumeDown() end,
             snap_selection     = function() screenshot.selection() end,
