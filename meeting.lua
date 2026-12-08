@@ -37,6 +37,9 @@ local SEND_NATIVE_MUTE_KEYS = false
 local NATIVE_APPS = {
     { label = "Zoom",   camMods = {"cmd", "shift"}, camKey = "V",
       muteMods = {"cmd", "shift"}, muteKey = "A",
+      -- Cmd+W only opens Zoom's own "Leave meeting?" dialog; it is answered
+      -- on the Mac (Return there could mean "End for all" for a host).
+      leaveMods = {"cmd"}, leaveKey = "W", leaveNote = "confirm Leave on the Mac",
       bundleIDs = {"us.zoom.xos"}, callTitle = "Zoom Meeting" },
     { label = "Slack",  camMods = {"cmd", "shift"}, camKey = "V",
       muteMods = {"cmd", "shift"}, muteKey = "space",
@@ -46,6 +49,7 @@ local NATIVE_APPS = {
       bundleIDs = {"Cisco-Systems.Spark", "com.webex.meetingmanager"} },
     { label = "Teams",  camMods = {"cmd", "shift"}, camKey = "O",
       muteMods = {"cmd", "shift"}, muteKey = "M",
+      leaveMods = {"cmd", "shift"}, leaveKey = "H",
       bundleIDs = {"com.microsoft.teams2", "com.microsoft.teams"} },
 }
 
@@ -185,6 +189,12 @@ local MEET_SCRIPT = [==[
             if (!micMuted(b)) { b.click(); return "muted"; }
             return "already_muted";
         }
+        if (act === "leave") {
+            var b = document.querySelector("button[jsname=CQylAd]") ||
+                    document.querySelector("button[aria-label*='leave call' i]");
+            if (b) { b.click(); return "left"; }
+            return "no_btn";
+        }
         if (act === "toggle_cam") {
             var b = getCam();
             if (b) { b.click(); return "toggled"; }
@@ -198,9 +208,9 @@ local MEET_SCRIPT = [==[
 })()
 ]==]
 
-local MEET_ACTIONS = { toggle_mic = true, toggle_cam = true, mute = true, unmute = true }
+local MEET_ACTIONS = { toggle_mic = true, toggle_cam = true, mute = true, unmute = true, leave = true }
 local MEET_SUCCESS = {
-    toggled = true, muted = true, unmuted = true,
+    toggled = true, muted = true, unmuted = true, left = true,
     already_muted = true, already_unmuted = true,
 }
 -- Absolute mic states: a newer one makes an older, not-yet-started one moot.
@@ -322,6 +332,53 @@ function meeting.toggleCamera()
             return
         end
         sendCamKey(e, a)
+    end)
+end
+
+-- Leave -----------------------------------------------------------------------
+--
+-- The Pocket board's LEAVE key. A Meet call tab first (its own Leave button),
+-- else a native app that is in a call: the frontmost one, else one whose
+-- window says it is in a call, else Teams (its hang-up key does nothing
+-- outside a call). Slack has no safe key: its hang-up shortcut starts a
+-- huddle when there is none, so Slack and Webex are left alone.
+
+local function canLeave(entry, app)
+    if not (entry and app and entry.leaveKey) then return false end
+    return entry.callTitle == nil or hasWindowTitled(app, entry.callTitle)
+end
+
+local function pickLeaveApp()
+    local entry, app = frontNativeApp()
+    if canLeave(entry, app) then return entry, app end
+    for _, e in ipairs(NATIVE_APPS) do
+        if e.leaveKey and e.callTitle then
+            local a = findRunning(e.bundleIDs)
+            if a and hasWindowTitled(a, e.callTitle) then return e, a end
+        end
+    end
+    for _, e in ipairs(NATIVE_APPS) do
+        if e.leaveKey and not e.callTitle then
+            local a = findRunning(e.bundleIDs)
+            if a then return e, a end
+        end
+    end
+    return nil
+end
+
+function meeting.leave()
+    runMeet("leave", function(success)
+        if success then
+            hs.alert.show("📞 Left Google Meet", 1)
+            return
+        end
+        local entry, app = pickLeaveApp()
+        if not entry then
+            hs.alert.show("📞 No call to leave", 1)
+            return
+        end
+        hs.eventtap.keyStroke(entry.leaveMods, entry.leaveKey, 0, app)
+        hs.alert.show("📞 " .. entry.label .. ": leave" .. (entry.leaveNote and (" (" .. entry.leaveNote .. ")") or ""), 2)
     end)
 end
 
