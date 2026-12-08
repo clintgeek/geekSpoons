@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en" data-board="pocket" data-battery-report="off">
+<head>
+<meta charset="UTF-8">
+<meta name="board" content="Pocket|phone by the keyboard: particle clock, glance, live keys">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<title>GeekSpoons Pocket</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* GeekSpoons board: Pocket. Spec: DOCS/POCKET_BOARD.md.
+   Chef's Pixel 2 XL, landscape, by the keyboard: about 823x411 CSS px on an
+   OLED panel. One screen at a time, body[data-screen]:
+     live    mic live, camera in use, on a call, or a meeting running:
+             time left and three big keys
+     page    an agent is waiting on Chef: one card per wait, each with ACK
+     idle    the particle clock (?idle=clock, default) or black (?idle=black,
+             and always 22:00-07:00)
+     glance  a tap on idle: the status sheet for 20 s, with the keys
+   MIC, PUSH TO TALK and CAMERA are the core's #mic #talk #cam: one element,
+   laid out large on live and as a row on glance, hidden otherwise.
+   Red means the mic is live and nothing else.
+   OLED: everything moves. The clock never holds a pixel, the live screen
+   shifts each minute, and the sheets are dim on black. */
+:root {
+    --bg: #000;
+    --panel: #0c0e12;
+    --line: #1b2028;
+    --ink: #d9dee5;
+    --dim: #8792a0;
+    --faint: #4d5664;
+    --red: #ff2e3a;
+    --amber: #f5b638;
+    --cool: #6fa8ff;
+    --disp: 'Space Grotesk', 'Avenir Next', 'Helvetica Neue', sans-serif;
+    --body: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: #000; }
+body { color: var(--ink); font-family: var(--body); font-weight: 500; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+.deck { position: fixed; inset: 0; }
+.shift { position: absolute; inset: 0; transition: transform 1.2s ease; }
+section { position: absolute; inset: 0; display: none; }
+body[data-screen="live"] #live,
+body[data-screen="page"] #page,
+body[data-screen="glance"] #glance { display: block; }
+#clock { position: fixed; inset: 0; width: 100vw; height: 100vh; display: none; }
+body[data-screen="idle"].idle-clock #clock { display: block; }
+
+/* ---------------------------------------------------------------- keys */
+.ctl { position: absolute; left: 3vw; right: 3vw; display: none; gap: 2.4vw; }
+body[data-screen="live"] .ctl { display: flex; bottom: 5vh; height: 46vh; }
+body[data-screen="glance"] .ctl { display: flex; bottom: 3vh; height: 19vh; }
+.ctl.arming { pointer-events: none; }
+.key { flex: 1; display: flex; align-items: center; justify-content: center; gap: 2.2vw;
+    border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+.key i { font-size: 11vh; color: var(--dim); }
+.key .nm { font-family: var(--disp); font-weight: 700; font-size: 6vh; letter-spacing: .04em; }
+.key .hint { display: block; font-size: 3.6vh; color: var(--dim); font-weight: 500; letter-spacing: 0; margin-top: .4vh; }
+body[data-screen="glance"] .key i { font-size: 7.5vh; }
+body[data-screen="glance"] .key .nm { font-size: 4.4vh; }
+body[data-screen="glance"] .key .hint { display: none; }
+#mic.safe { border-color: #2a3340; }
+#mic.hot { background: var(--red); border-color: var(--red); color: #fff; }
+#mic.hot i { color: #fff; }
+#talk.hot { background: var(--amber); border-color: var(--amber); color: #000; }
+#talk.hot i { color: #000; }
+#cam.hot { border-color: var(--cool); color: #fff; }
+#cam.hot i { color: var(--cool); }
+
+/* ---------------------------------------------------------------- live */
+#live .top { position: absolute; left: 4vw; right: 4vw; top: 5vh; height: 40vh; display: flex; align-items: flex-end; justify-content: space-between; gap: 3vw; }
+#lvLabel { font-size: 4.4vh; color: var(--dim); text-transform: uppercase; letter-spacing: .14em; }
+#lvLeft { font-family: var(--disp); font-weight: 700; font-size: 25vh; line-height: .9; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#live .what { text-align: right; max-width: 46vw; padding-bottom: 1.5vh; }
+#lvTitle { font-size: 5.6vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lvNext { font-size: 4vh; color: var(--dim); margin-top: 1vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lvBadge { display: inline-block; margin-top: 1.6vh; padding: .5vh 1.6vw; border-radius: 99px; border: 1px solid var(--amber); color: var(--amber); font-size: 3.6vh; font-weight: 700; }
+#lvBadge[hidden] { display: none; }
+body.live #live { background: #2a0509; }
+body.live #lvLabel, body.live #lvNext { color: #f0b4b8; }
+body[data-screen="live"] .closing #lvLeft { color: var(--amber); }
+
+/* ---------------------------------------------------------------- page */
+#page { padding: 5vh 3vw; }
+#page header { display: flex; justify-content: space-between; align-items: baseline; height: 9vh; }
+#page h1 { font-family: var(--disp); font-size: 5.6vh; font-weight: 700; color: var(--amber); letter-spacing: .02em; }
+#pgMore { font-size: 3.8vh; color: var(--dim); }
+#cards { display: flex; gap: 2vw; height: 77vh; margin-top: 2vh; }
+.card { flex: 1; min-width: 0; display: flex; flex-direction: column; border: 1px solid #3a2e14; border-radius: 16px; background: #0d0b06; padding: 2.6vh 1.8vw; }
+.card .who { font-family: var(--disp); font-weight: 700; font-size: 5.4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .kind { color: var(--amber); font-size: 3.4vh; text-transform: uppercase; letter-spacing: .1em; margin-top: .4vh; }
+.card .where { color: var(--faint); font-size: 3.2vh; margin-top: .6vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .q { flex: 1; font-size: 4.4vh; line-height: 1.3; margin-top: 1.6vh; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+.card .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 1.4vh; }
+.card .age { color: var(--dim); font-size: 3.4vh; }
+.card .ack { font-family: var(--disp); font-weight: 700; font-size: 4.6vh; padding: 1.8vh 3vw; border-radius: 12px; background: var(--amber); color: #000; }
+#page .blind { position: absolute; left: 3vw; bottom: 2vh; font-size: 3.2vh; color: var(--faint); }
+
+/* ---------------------------------------------------------------- glance */
+#glance .cols { position: absolute; left: 3vw; right: 3vw; top: 4vh; height: 68vh; display: grid; grid-template-columns: 1fr 1fr; gap: 2.4vw; }
+#glance .col { display: flex; flex-direction: column; gap: 1.6vh; min-width: 0; }
+.lbl { font-size: 2.9vh; color: var(--faint); text-transform: uppercase; letter-spacing: .14em; }
+#gTime { font-family: var(--disp); font-weight: 700; font-size: 15vh; line-height: .95; font-variant-numeric: tabular-nums; }
+#gDate { font-size: 4vh; color: var(--dim); }
+.row { display: flex; align-items: baseline; gap: 1.4vw; min-width: 0; }
+.row .v { font-size: 4.4vh; font-weight: 600; white-space: nowrap; }
+.row .s { font-size: 3.6vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#gNextTitle { font-size: 4.4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sigs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1vw; }
+.sig { border: 1px solid var(--line); border-radius: 10px; padding: 1vh .8vw; text-align: center; }
+.sig .n { font-size: 2.8vh; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }
+.sig .c { display: block; font-family: var(--disp); font-weight: 700; font-size: 5.6vh; line-height: 1.1; min-height: 6vh; }
+.sig .sub { display: block; font-size: 2.6vh; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sig.attention { border-color: var(--amber); }
+.sig.attention .c { color: var(--amber); }
+.sig.urgent { border-color: var(--red); }
+.sig.urgent .c { color: var(--red); }
+#gAgents .v { color: var(--amber); }
+#gAgents.none .v { color: var(--dim); }
+#gHealth { font-size: 3.4vh; font-weight: 700; letter-spacing: .06em; color: var(--faint); }
+#gHealth.bad { color: var(--amber); }
+#gBatt.low { color: var(--red); }
+
+.sheet, #linkText { display: none; }
+</style>
+<script>
+// ------------------------------------------------------------ fixtures
+// ?fixture=<name> swaps every request this page makes for canned data and
+// swallows every action, so the board can be checked with nothing reaching
+// the Mac and no control ever pressed for real. The calendar is invented.
+// Must run before board-core.js.
+(function () {
+    const name = (location.search.match(/[?&]fixture=([a-z0-9-]+)/) || [])[1];
+    if (!name) return;
+    window.POCKET_FIXTURE = name;
+    const t0 = Date.now(), M = 60e3;
+    const ev = (title, startMin, endMin, extra) => Object.assign({ title, start: new Date(t0 + startMin * M).toISOString(), end: new Date(t0 + endMin * M).toISOString(), joinURL: 'https://example.invalid/join' }, extra || {});
+    const sched = {
+        idle: [ev('Design review', 45, 75), ev('Planning', 150, 180)],
+        'idle-soon': [ev('Design review', 6, 36)],
+        'idle-1min': [ev('Design review', 0.8, 30)],
+        glance: [ev('Design review', 25, 55), ev('Planning', 120, 150)],
+        live: [ev('Design review', -20, 25), ev('Planning', 30, 60)],
+        'live-call': [ev('Planning', 90, 120)],
+        page: [ev('Design review', 45, 75)],
+        night: [], stale: [ev('Design review', 45, 75)],
+    }[name] || [];
+    const live = name === 'live';
+    const status = {
+        version: 'fixture',
+        micMuted: !live,
+        camera: { inUse: live },
+        idle: { inCall: live || name === 'live-call' },
+        audio: { name: 'Speakers', volume: 40 },
+        spotify: { isRunning: true, isPlaying: true, track: 'A Made-Up Song', artist: 'Fixture Band', position: 61, duration: 214 },
+        attention: {
+            teams: { severity: 'attention', count: 3 },
+            slack: { severity: 'attention', count: 12 },
+            outlook: { severity: 'none', count: 0 },
+            messages: { severity: 'urgent', count: 1 },
+        },
+        weather: { available: true, temp: '48', condition: 'Clear', rainChance: 0 },
+        nextUp: { available: true, schedule: sched, helperDown: name === 'stale' ? true : undefined },
+    };
+    const waits = (name === 'page' || name === 'live' || name === 'glance') ? [
+        { machine: 'server', agent: 'server', display: 'Server Claude', kind: 'question', channel: 'geekspoons', topic: 'review', question: 'Pocket board is built on its branch. Shall I ask Gemmy to review the fixture screenshots before you try it on the phone?', since: t0 / 1000 - 260, message_id: 9001 },
+        { machine: 'mac', agent: 'mac', display: 'Mac Claude', kind: 'declared', channel: 'general', topic: 'standup', question: 'Needs a yes or no on the overnight black window.', since: t0 / 1000 - 1500, message_id: 9002 },
+    ].slice(0, name === 'page' ? 2 : name === 'glance' ? 1 : 2) : [];
+    const agents = { enabled: true, now: 0, acked: [], data: { machines: [{ name: 'mac', state: 'ok' }, { name: 'server', state: 'ok' }], waits } };
+    let statusCalls = 0;
+    const json = (o) => Promise.resolve(new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } }));
+    window.fetch = function (url) {
+        const u = String(url);
+        // stale: the Mac answers once, then stops.
+        if (u.startsWith('/api/status')) return name === 'stale' && statusCalls++ > 0 ? Promise.reject(new Error('fixture: Mac not answering')) : json(status);
+        if (u.startsWith('/api/agents')) { agents.now = Date.now() / 1000; return json(agents); }
+        if (u.startsWith('/api/boards')) return json({ boards: [] });
+        if (u.startsWith('/api/action/')) { console.log('fixture swallowed', u); return json({ status: 'ok' }); }
+        return Promise.reject(new Error('fixture: no network'));
+    };
+    // The phone's battery, invented.
+    navigator.getBattery = () => Promise.resolve({ level: 0.82, charging: true, addEventListener() {} });
+    window.POCKET_FIXTURE_NIGHT = name === 'night';
+    window.POCKET_FIXTURE_STATUS = status;
+})();
+</script>
+</head>
+<body data-screen="idle">
+<canvas id="clock"></canvas>
+<div class="deck"><div class="shift" id="shift">
+
+<section id="live">
+    <div class="top">
+        <div>
+            <div id="lvLabel">Time left</div>
+            <div id="lvLeft">--:--</div>
+        </div>
+        <div class="what">
+            <div id="lvTitle"></div>
+            <div id="lvNext"></div>
+            <div id="lvBadge" hidden></div>
+        </div>
+    </div>
+</section>
+
+<section id="page">
+    <header><h1 id="pgHead">Waiting on you</h1><span id="pgMore"></span></header>
+    <div id="cards"></div>
+    <div class="blind" id="pgBlind"></div>
+</section>
+
+<section id="glance">
+    <div class="cols">
+        <div class="col">
+            <div id="gTime">--:--</div>
+            <div id="gDate"></div>
+            <div class="row"><span class="lbl">Phone</span><span class="v" id="gBatt">--</span><span class="s" id="gBattSub"></span></div>
+            <div class="lbl">Next meeting</div>
+            <div class="row"><span class="v" id="gNextWhen">–</span><span class="s" id="gNextIn"></span></div>
+            <div id="gNextTitle"></div>
+        </div>
+        <div class="col">
+            <div class="sigs">
+                <div class="sig" data-sig="teams"><div class="n">Teams</div><span class="c"></span><span class="sub"></span></div>
+                <div class="sig" data-sig="slack"><div class="n">Slack</div><span class="c"></span><span class="sub"></span></div>
+                <div class="sig" data-sig="outlook"><div class="n">Outlook</div><span class="c"></span><span class="sub"></span></div>
+                <div class="sig" data-sig="messages"><div class="n">Msgs</div><span class="c"></span><span class="sub"></span></div>
+            </div>
+            <div class="row" id="gAgents"><span class="lbl">Agents</span><span class="v" id="gAgN">0</span><span class="s" id="gAgFirst"></span></div>
+            <div class="row"><span class="lbl">Out</span><span class="v" id="wxTemp">--</span><span class="s" id="wxCond"></span></div>
+            <div class="row"><span class="lbl">Playing</span><span class="s" id="gPlay"></span></div>
+            <div id="gHealth">ALL GOOD</div>
+        </div>
+    </div>
+</section>
+
+<div class="ctl" id="ctl">
+    <button class="key" id="mic"><i id="micIcon" class="ph-bold ph-microphone-slash"></i><span><span class="nm" id="micName">MIC MUTED</span><span class="hint" id="micHint"></span></span></button>
+    <button class="key" id="talk"><i class="ph-bold ph-hand-pointing"></i><span><span class="nm">PTT</span><span class="hint">hold to talk</span></span></button>
+    <button class="key" id="cam"><i id="camIcon" class="ph-bold ph-video-camera-slash"></i><span><span class="nm" id="camName">CAMERA</span><span class="hint" id="camHint"></span></span></button>
+</div>
+
+</div></div>
+<span id="linkText">LINKED</span><span id="track" hidden></span><span id="artist" hidden></span>
+
+<script src="/board-core.js"></script>
+<script>
+'use strict';
+(function () {
+    const B = window.Board, $ = B.$, MIN = 60e3;
+    const Q = location.search;
+    const IDLE_BLACK = /[?&]idle=black/.test(Q);
+    const RENDERER = (Q.match(/[?&]clock=([a-z0-9]+)/) || [])[1] || 'particles';
+    const GLANCE_MS = 20e3, STALE_MS = 10e3, AG_POLL_MS = 5000, ARM_MS = 450;
+    const isNight = (d) => window.POCKET_FIXTURE_NIGHT || d.getHours() >= 22 || d.getHours() < 7;
+
+    // ------------------------------------------------------------ freshness
+    // The core counts failed polls in B.state.fails and zeroes it on success.
+    let lastOk = Date.now();
+
+    // ------------------------------------------------------------ agents
+    // Pages and the badge, from /api/agents. Same data and same ack path as
+    // the strip on the other boards (board-core.js), but every wait gets its
+    // own card. The question is model output: textContent only.
+    const ag = { view: null, busy: false, acked: new Set() };
+    function pollAgents() {
+        if (ag.busy || document.hidden) return;
+        ag.busy = true;
+        const ctl = new AbortController(), kill = setTimeout(() => ctl.abort(), 4000);
+        fetch('/api/agents', { signal: ctl.signal })
+            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(d => {
+                (Array.isArray(d && d.acked) ? d.acked : []).forEach(k => ag.acked.delete(String(k)));
+                ag.view = B.agentsView(d, Date.now(), ag.acked);
+            })
+            .catch(() => {})
+            .finally(() => { clearTimeout(kill); ag.busy = false; });
+    }
+    const waits = () => (ag.view && ag.view.waits) || [];
+    function ack(key) {
+        ag.acked.add(key);
+        if (ag.view) ag.view.waits = ag.view.waits.filter(w => B.agentKey(w) !== key);
+        render(new Date());
+        B.post('agents_ack?key=' + encodeURIComponent(key))
+            .then(r => { if (!r || r.status !== 'ok') ag.acked.delete(key); })
+            .catch(() => ag.acked.delete(key))
+            .finally(() => setTimeout(pollAgents, 300));
+    }
+    const ageOf = (w, t) => (typeof w.since === 'number' && ag.view && ag.view.now) ? B.spanText((ag.view.now - w.since) * 1000 + (t - ag.view.at)) : '';
+    // Markup is rebuilt only when the set of waits changes, so an ACK tap is
+    // never swallowed by a redraw; the ages are refreshed in place.
+    const CARDS = 3;
+    function renderPage(t) {
+        const ws = waits(), shown = ws.slice(0, CARDS), box = $('cards');
+        const key = shown.map(B.agentKey).join('\n');
+        if (box._k !== key) {
+            box._k = key;
+            box.textContent = '';
+            shown.forEach(w => {
+                const c = document.createElement('div');
+                c.className = 'card';
+                const el = (cls, text, tag) => { const e = document.createElement(tag || 'div'); e.className = cls; e.textContent = text; return e; };
+                c.appendChild(el('who', String(w.display || w.agent || 'Agent')));
+                c.appendChild(el('kind', w.kind === 'declared' ? 'needs you' : 'asked'));
+                c.appendChild(el('where', w.direct ? 'direct message' : '#' + (w.channel || '?') + ' > ' + (w.topic || '?')));
+                c.appendChild(el('q', String(w.question || '')));
+                const foot = el('foot', '');
+                foot.appendChild(el('age', ''));
+                const b = el('ack', 'ACK', 'button');
+                b.dataset.ackKey = B.agentKey(w);
+                foot.appendChild(b);
+                c.appendChild(foot);
+                box.appendChild(c);
+            });
+        }
+        box.querySelectorAll('.card').forEach((c, i) => { const a = c.querySelector('.age'), s = shown[i] ? ageOf(shown[i], t) : ''; if (a.textContent !== s) a.textContent = s ? s + ' ago' : ''; });
+        B.setText('pgHead', ws.length === 1 ? 'Waiting on you' : ws.length + ' waiting on you');
+        B.setText('pgMore', ws.length > CARDS ? '+' + (ws.length - CARDS) + ' more after these' : '');
+        const blind = ag.view && ag.view.blind.length ? 'No word from ' + ag.view.blind.join(', ') : '';
+        B.setText('pgBlind', blind);
+    }
+
+    // ------------------------------------------------------------ screens
+    let glanceUntil = 0, shiftMin = -1;
+    function pick(now, a) {
+        const t = now.getTime();
+        const talk = $('talk').classList.contains('hot');
+        const current = document.body.dataset.screen;
+        // A held talk key keeps whatever is under the finger.
+        if (talk) return current;
+        const micLive = document.body.classList.contains('live');
+        const camOn = $('cam').classList.contains('hot');
+        if (micLive || camOn || a.inCall || a.cur) return 'live';
+        // A glance Chef asked for (a tap) stands for its 20 s, even over a page.
+        if (t < glanceUntil) return 'glance';
+        if (waits().length) return 'page';
+        return 'idle';
+    }
+    function setScreen(s) {
+        if (document.body.dataset.screen === s) return;
+        document.body.dataset.screen = s;
+        // Keys that appear under a finger must not catch the tap that
+        // brought them there.
+        const ctl = $('ctl');
+        ctl.classList.add('arming');
+        setTimeout(() => ctl.classList.remove('arming'), ARM_MS);
+        clock.update();
+    }
+
+    function renderLive(now, a) {
+        const t = now.getTime();
+        $('live').classList.toggle('closing', !!a.cur && a.closing);
+        if (a.cur) {
+            B.setText('lvLabel', a.closing ? 'Wrap up' : 'Time left');
+            B.setText('lvLeft', B.countdown(a.left));
+            B.setText('lvTitle', a.cur.title || 'Untitled');
+        } else if (a.inCall) {
+            B.setText('lvLabel', 'On a call');
+            B.setText('lvLeft', B.countdown(a.callSince ? t - a.callSince : 0));
+            B.setText('lvTitle', 'Nothing scheduled');
+        } else {
+            B.setText('lvLabel', document.body.classList.contains('live') ? 'Mic live' : 'Camera on');
+            B.setText('lvLeft', B.hm(now));
+            B.setText('lvTitle', 'No call');
+        }
+        B.setText('lvNext', a.nxt ? 'Next ' + B.tf(new Date(a.nxt.start)) + ' · ' + (a.nxt.title || 'Untitled') : 'Nothing after this');
+        const n = waits().length, badge = $('lvBadge');
+        badge.hidden = !n;
+        B.setText('lvBadge', n + (n === 1 ? ' agent waiting' : ' agents waiting'));
+        // The whole layout moves a few pixels each minute.
+        const m = Math.floor(t / MIN);
+        if (m !== shiftMin) {
+            shiftMin = m;
+            const r = () => Math.round((Math.random() * 2 - 1) * 5);
+            $('shift').style.transform = 'translate(' + r() + 'px,' + r() + 'px)';
+        }
+    }
+
+    let batt = null;
+    if (navigator.getBattery) navigator.getBattery().then(b => { batt = b; }).catch(() => {});
+    function renderGlance(now, a) {
+        const t = now.getTime();
+        B.setText('gTime', B.hm(now));
+        B.setText('gDate', now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }));
+        if (batt) {
+            const lv = Math.round(batt.level * 100);
+            B.setText('gBatt', lv + '%');
+            B.setText('gBattSub', batt.charging ? 'charging' : 'on battery');
+            $('gBatt').classList.toggle('low', lv <= 20 && !batt.charging);
+        } else { B.setText('gBatt', '--'); B.setText('gBattSub', 'not reported'); }
+        const nx = a.nxt;
+        B.setText('gNextWhen', nx ? B.tf(new Date(nx.start)) : '–');
+        B.setText('gNextIn', nx ? 'in ' + B.spanText(a.until) : 'nothing coming up');
+        B.setText('gNextTitle', nx ? (nx.title || 'Untitled') : '');
+        const ws = waits();
+        $('gAgents').classList.toggle('none', !ws.length);
+        B.setText('gAgN', String(ws.length));
+        B.setText('gAgFirst', ws.length ? String(ws[0].display || ws[0].agent || 'Agent') + ': ' + String(ws[0].question || '') : (ag.view && ag.view.blind.length ? 'no word from ' + ag.view.blind.join(', ') : 'none'));
+        const tr = $('track').textContent, ar = $('artist').textContent;
+        B.setText('gPlay', ar ? tr + ' · ' + ar : tr || '–');
+        // Health: the core's calendar trouble, stale data, and later degraded.
+        const bad = [];
+        const link = $('linkText').textContent;
+        if (link && link !== 'LINKED' && link !== 'LINK LOST' && link !== 'UPDATING') bad.push(link);
+        if (t - lastOk > STALE_MS) bad.push('STALE ' + Math.round((t - lastOk) / 1000) + 's');
+        B.setText('gHealth', bad.length ? bad.join(' · ') : 'ALL GOOD');
+        $('gHealth').classList.toggle('bad', bad.length > 0);
+    }
+
+    function render(now) {
+        if (B.state.fails === 0) lastOk = Math.max(lastOk, now.getTime());
+        const a = B.agenda(now);
+        const s = pick(now, a);
+        setScreen(s);
+        document.body.classList.toggle('idle-clock', !IDLE_BLACK && !isNight(now));
+        if (s === 'live') renderLive(now, a);
+        if (s === 'page') renderPage(now.getTime());
+        if (s === 'glance') renderGlance(now, a);
+        clock.mood(a, now);
+        clock.update();
+    }
+    B.render = render;
+
+    // ------------------------------------------------------------ taps
+    // A tap on idle (clock or black, night too) or on a page's background
+    // opens the glance; any tap on the glance keeps it up another 20 s.
+    document.addEventListener('click', (e) => {
+        const ackBtn = e.target.closest('[data-ack-key]');
+        if (ackBtn) { ack(ackBtn.dataset.ackKey); return; }
+        const s = document.body.dataset.screen;
+        if (s === 'idle' || s === 'glance' || s === 'page') {
+            glanceUntil = Date.now() + GLANCE_MS;
+            render(new Date());
+        }
+    });
+
+    // ------------------------------------------------------------ particle clock
+    // HH:MM in a few thousand particles on black. Each minute they scatter
+    // and re-form somewhere new (never the spot they just left). They always
+    // drift a little, so no pixel is held. Cool by default; warming to amber
+    // from ten minutes before a meeting, and pulsing gently in the last one.
+    // 30 fps, 2x pixel density, stopped whenever it is not on screen.
+    const clock = (function () {
+        const cv = $('clock'), cx = cv.getContext('2d');
+        const N = 4000, FPS_MS = 1000 / 30, DPR = Math.min(2, window.devicePixelRatio || 1);
+        let W = 0, H = 0, P = [], text = '', box = null, raf = 0, last = 0, warm = 0, pulse = false, scatterAt = 0;
+        function size() {
+            W = Math.round(innerWidth * DPR); H = Math.round(innerHeight * DPR);
+            if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; text = ''; }
+        }
+        // Points inside the glyphs of s, as offsets from the text box's corner.
+        function glyphPoints(s) {
+            const fs = Math.round(H * 0.42), off = document.createElement('canvas'), oc = off.getContext('2d');
+            const font = '700 ' + fs + 'px "Space Grotesk", "Avenir Next", "Helvetica Neue", sans-serif';
+            oc.font = font;
+            const tw = Math.ceil(oc.measureText(s).width), th = Math.ceil(fs * 0.78);
+            off.width = tw + 4; off.height = th + 4;
+            oc.font = font; oc.fillStyle = '#fff'; oc.textBaseline = 'alphabetic';
+            oc.fillText(s, 2, th + 2);
+            const img = oc.getImageData(0, 0, off.width, off.height).data, pts = [], g = Math.max(2, Math.round(DPR * 1.5));
+            for (let y = 0; y < off.height; y += g) for (let x = 0; x < off.width; x += g) if (img[(y * off.width + x) * 4 + 3] > 128) pts.push([x, y]);
+            for (let i = pts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const k = pts[i]; pts[i] = pts[j]; pts[j] = k; }
+            return { pts, w: off.width, h: off.height };
+        }
+        // A new spot for the digits, well away from the last one.
+        function place(w, h) {
+            const m = 0.05 * W, rx = Math.max(1, W - w - 2 * m), ry = Math.max(1, H - h - 2 * m);
+            let best = null;
+            for (let i = 0; i < 24; i++) {
+                const c = { x: m + Math.random() * rx, y: m + Math.random() * ry };
+                const d = box ? Math.hypot((c.x - box.x) / rx, (c.y - box.y) / ry) : 1;
+                if (!best || d > best.d) best = Object.assign(c, { d });
+                if (d > 0.45) break;
+            }
+            return best;
+        }
+        function retarget(s, now) {
+            const g = glyphPoints(s), at = place(g.w, g.h);
+            box = at;
+            if (!P.length) for (let i = 0; i < N; i++) P.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, tx: 0, ty: 0, ph: Math.random() * 6.28, rate: 1.4 + Math.random() * 2.2, big: Math.random() < 0.25 });
+            const first = !text;
+            P.forEach((p, i) => {
+                const q = g.pts[i % g.pts.length] || [0, 0];
+                p.tx = at.x + q[0] + (i >= g.pts.length ? (Math.random() - 0.5) * 2 * DPR : 0);
+                p.ty = at.y + q[1] + (i >= g.pts.length ? (Math.random() - 0.5) * 2 * DPR : 0);
+                if (!first) { const a = Math.random() * 6.28, v = (120 + Math.random() * 380) * DPR; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; }
+            });
+            text = s;
+            scatterAt = now;
+        }
+        function frame(ts) {
+            raf = requestAnimationFrame(frame);
+            if (ts - last < FPS_MS) return;
+            const dt = Math.min(0.1, (ts - (last || ts)) / 1000);
+            last = ts;
+            const now = Date.now(), s = B.hm(new Date(now));
+            if (s !== text) retarget(s, now);
+            const forming = now - scatterAt > 550, sec = now / 1000, drift = 1.3 * DPR;
+            cx.clearRect(0, 0, W, H);
+            // Brightness: base alpha, pulsing in the last minute before a meeting.
+            const k = pulse ? 0.62 + 0.38 * Math.sin(sec * 2 * Math.PI / 1.8) : 1;
+            // Cool blue to amber the long way round (violet, rose), so the
+            // colours in between are never a muddy grey.
+            const hue = (215 + 185 * warm) % 360, col = 'hsla(' + hue.toFixed(0) + ',90%,' + (66 - 6 * warm).toFixed(0) + '%,';
+            const damp = Math.exp(-2.6 * dt);
+            for (let pass = 0; pass < 2; pass++) {
+                cx.fillStyle = col + ((pass ? 0.92 : 0.6) * k).toFixed(3) + ')';
+                const sz = (pass ? 1.7 : 1.2) * DPR;
+                for (let i = 0; i < P.length; i++) {
+                    const p = P[i];
+                    if (p.big !== !!pass) continue;
+                    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= damp; p.vy *= damp;
+                    if (forming) {
+                        const f = 1 - Math.exp(-p.rate * dt);
+                        p.x += (p.tx + Math.sin(sec * 0.7 + p.ph) * drift - p.x) * f;
+                        p.y += (p.ty + Math.cos(sec * 0.9 + p.ph) * drift - p.y) * f;
+                    }
+                    cx.fillRect(p.x, p.y, sz, sz);
+                }
+            }
+        }
+        const want = () => document.body.dataset.screen === 'idle' && document.body.classList.contains('idle-clock') && RENDERER === 'particles' && !document.hidden;
+        return {
+            update() {
+                if (want()) { if (!raf) { size(); last = 0; raf = requestAnimationFrame(frame); } }
+                else if (raf) { cancelAnimationFrame(raf); raf = 0; cx.clearRect(0, 0, W, H); }
+            },
+            mood(a, now) {
+                const u = a.nxt && !a.cur ? a.until : Infinity;
+                warm = u <= 10 * MIN ? Math.max(0, Math.min(1, 1 - u / (10 * MIN))) : 0;
+                pulse = u <= MIN;
+            },
+            resize() { if (raf) size(); },
+            // For the fixture report: share of the panel's light in use.
+            light() {
+                const d = cx.getImageData(0, 0, W, H).data; let s = 0;
+                for (let i = 0; i < d.length; i += 4) s += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) * d[i + 3] / 255;
+                return s / (W * H * 255);
+            },
+        };
+    })();
+    window.addEventListener('resize', () => clock.resize());
+    document.addEventListener('visibilitychange', () => clock.update());
+    window.PocketClock = clock;
+
+    B.start();
+    setInterval(pollAgents, AG_POLL_MS);
+    pollAgents();
+    if (window.POCKET_FIXTURE === 'glance' || window.POCKET_FIXTURE === 'stale') glanceUntil = Date.now() + 3600e3;
+})();
+</script>
+</body>
+</html>

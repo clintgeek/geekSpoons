@@ -536,7 +536,11 @@ window.Board = (function () {
     // which is the first half of a charge limiter: the Mac can then switch
     // the charger. Only touch devices report, so a desktop browser looking
     // at the board doesn't pass off the Mac's battery as the tablet's.
+    // A design on a second device (the Pocket board on the phone) sets
+    // <html data-battery-report="off">: /api/status has one tablet slot,
+    // and the phone must not overwrite the Fire's reading in it.
     function watchBattery() {
+        if (document.documentElement.dataset.batteryReport === 'off') return;
         if (!(navigator.maxTouchPoints > 0)) return;
         if (!navigator.getBattery) { post('tablet_battery?supported=0').catch(() => {}); return; }
         navigator.getBattery().then(b => {
