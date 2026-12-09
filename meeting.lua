@@ -306,32 +306,71 @@ end
 
 -- Camera ----------------------------------------------------------------------
 
-local function sendCamKey(entry, app)
+-- Where the last camera toggle went: { meet = true } or { bundleID = "..." }.
+-- While the camera is in use, the next press goes back there first, so "off"
+-- reaches the app "on" reached even after focus or the call window changed
+-- (Chef #1496: on worked, off said "No meeting app detected").
+local lastCam = nil
+
+local function cameraInUse()
+    local ok, status = pcall(function() return require("camera").getStatus() end)
+    return ok and status and status.inUse == true
+end
+
+local function camLog(msg)
+    print("[meeting] camera: " .. msg)
+end
+
+local function sendCamKey(entry, app, how)
     hs.eventtap.keyStroke(entry.camMods, entry.camKey, 0, app)
+    lastCam = { bundleID = app:bundleID() }
+    camLog(entry.label .. " (" .. how .. ")")
     hs.alert.show("📹 " .. entry.label .. " Camera Toggled", 1)
 end
 
+-- The remembered native app, if the camera is on and that app still runs.
+-- A press with the camera off forgets it, so an old call can't steer a new one.
+local function rememberedNativeApp()
+    if not cameraInUse() then lastCam = nil end
+    if not (lastCam and lastCam.bundleID) then return nil end
+    local entry = entryForBundleID(lastCam.bundleID)
+    local app = entry and findRunning({ lastCam.bundleID })
+    if entry and app then return entry, app end
+    return nil
+end
+
 -- There is no system-level camera switch, so this one does have to go to the
--- app: the frontmost meeting app, else a Meet call tab, else the best guess
--- from pickNativeApp().
+-- app: the frontmost meeting app, else (camera on) the app the last toggle
+-- went to, else a Meet call tab, else the best guess from pickNativeApp().
 function meeting.toggleCamera()
     local entry, app = frontNativeApp()
     if entry then
-        sendCamKey(entry, app)
+        sendCamKey(entry, app, "frontmost")
+        return
+    end
+
+    entry, app = rememberedNativeApp()
+    if entry then
+        sendCamKey(entry, app, "same app as last toggle")
         return
     end
 
     runMeet("toggle_cam", function(success)
         if success then
+            lastCam = { meet = true }
+            camLog("Google Meet")
             hs.alert.show("📹 Google Meet Camera Toggled", 1)
             return
         end
         local e, a = pickNativeApp()
         if not e then
+            local front = hs.application.frontmostApplication()
+            camLog("nothing found (Meet failed; front=" .. tostring(front and front:bundleID())
+                .. "; last=" .. tostring(lastCam and (lastCam.bundleID or "meet")) .. ")")
             hs.alert.show("📹 No meeting app detected", 1)
             return
         end
-        sendCamKey(e, a)
+        sendCamKey(e, a, "best guess")
     end)
 end
 
