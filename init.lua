@@ -68,6 +68,9 @@ attention.start()
 -- Start background camera status refresh (caches hs.camera data every 5s)
 camera.start()
 
+-- Report call/camera status to Home Assistant (callstatus.lua)
+require("callstatus").start()
+
 -- Start calendar, weather, and spotify status refresh
 calendar.start()
 weather.start()
